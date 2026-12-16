@@ -63,6 +63,27 @@ jobs:
             exit 1
           fi
           echo "Using Android Gradle project: $PROJECT_DIR"
+          APP_BUILD_FILE="$(find "$PROJECT_DIR/app" -maxdepth 1 -type f -name 'build.gradle' -print -quit)"
+          if [ -z "$APP_BUILD_FILE" ]; then
+            echo "::error::Could not find app/build.gradle to align Java and Kotlin targets."
+            exit 1
+          fi
+          cat >> "$APP_BUILD_FILE" <<'GRADLE'
+
+          // AHADS build fix: align Java and Kotlin bytecode targets.
+          android {
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+
+          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          GRADLE
           gradle -p "$PROJECT_DIR" assembleDebug
           mkdir -p "$GITHUB_WORKSPACE/ahads-output"
           find "$PROJECT_DIR" -type f -path '*/build/outputs/apk/debug/*.apk' -exec cp {} "$GITHUB_WORKSPACE/ahads-output/" \;
