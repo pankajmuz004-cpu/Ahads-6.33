@@ -1,4 +1,3 @@
-
 name: AHADS 6.33 Android build
 
 on:
@@ -10,7 +9,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -24,12 +22,57 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build APK
-        run: gradle assembleDebug
+      - name: Extract Android source ZIPs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ahads-source
+          shopt -s nullglob
+          archives=( *.zip )
+          if [ ${#archives[@]} -eq 0 ]; then
+            echo "No source ZIP found in repository root."
+            exit 1
+          fi
+          for archive in "${archives[@]}"; do
+            folder="/tmp/ahads-source/$(basename "$archive" .zip)"
+            mkdir -p "$folder"
+            echo "Inspecting: $archive"
+            unzip -oq "$archive" -d "$folder"
+          done
+          echo "Extracted project files:"
+          find /tmp/ahads-source -maxdepth 5 -type f | head -200
+
+      - name: Locate Gradle project and build APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT_DIR=""
+          SETTINGS_FILE="$(find /tmp/ahads-source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+          if [ -n "$SETTINGS_FILE" ]; then
+            PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          else
+            BUILD_FILE="$(find /tmp/ahads-source -type f \( -name build.gradle -o -name build.gradle.kts \) ! -path '*/app/*' -print -quit)"
+            if [ -n "$BUILD_FILE" ]; then
+              PROJECT_DIR="$(dirname "$BUILD_FILE")"
+            fi
+          fi
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "::error::The uploaded ZIP files do not contain settings.gradle or a root build.gradle."
+            echo "Top-level extracted contents:"
+            find /tmp/ahads-source -maxdepth 4 -type f | sort | head -200
+            exit 1
+          fi
+          echo "Using Android Gradle project: $PROJECT_DIR"
+          gradle -p "$PROJECT_DIR" assembleDebug
+          mkdir -p "$GITHUB_WORKSPACE/ahads-output"
+          find "$PROJECT_DIR" -type f -path '*/build/outputs/apk/debug/*.apk' -exec cp {} "$GITHUB_WORKSPACE/ahads-output/" \;
+          if [ -z "$(find "$GITHUB_WORKSPACE/ahads-output" -name '*.apk' -print -quit)" ]; then
+            echo "::error::Gradle finished but no debug APK was found."
+            exit 1
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: AHADS-6.33-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          
+          path: ahads-output/*.apk
