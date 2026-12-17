@@ -16,6 +16,7 @@ import java.util.Locale
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var countdown: TextView
+    private lateinit var motionStatus: TextView
     private lateinit var contact: EditText
     private lateinit var mins: EditText
     private val handler = Handler(Looper.getMainLooper())
@@ -32,6 +33,8 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply { text = "बाकी Check-in समय"; textSize = 16f; gravity = Gravity.CENTER; setPadding(0,10,0,0) })
         countdown = TextView(this).apply { text = "--:--"; textSize = 42f; gravity = Gravity.CENTER; setTextColor(0xFF0D47A1.toInt()); setPadding(0,4,0,16) }
         root.addView(countdown)
+        motionStatus = TextView(this).apply { text = "अंतिम हलचल संकेत: अभी कोई संकेत दर्ज नहीं"; textSize = 14f; gravity = Gravity.CENTER; setPadding(8, 4, 8, 12) }
+        root.addView(motionStatus)
         contact = EditText(this).apply { hint = "Emergency नंबर (कॉमा से अलग करें)"; inputType = 3; setText(prefs.getString("contact", "") ?: "") }
         root.addView(contact)
         mins = EditText(this).apply { hint = "Safety Check-in मिनट (न्यूनतम 5)"; inputType = 2; setText(prefs.getInt("checkin_minutes", 5).toString()) }
@@ -51,6 +54,9 @@ class MainActivity : Activity() {
     override fun onPause() { handler.removeCallbacks(tick); super.onPause() }
     private fun updateCountdown() {
         val p = getSharedPreferences("ahads", MODE_PRIVATE)
+        val motionTime = p.getLong("last_motion_signal", 0L)
+        val motionLabel = p.getString("last_motion_label", "") ?: ""
+        motionStatus.text = if (motionTime > 0L) "अंतिम हलचल संकेत: $motionLabel (${java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date(motionTime))})" else "अंतिम हलचल संकेत: अभी कोई संकेत दर्ज नहीं"
         if (!p.getBoolean("auto_monitor_enabled", false)) { countdown.text = "--:--"; status.text = "स्थिति: बंद"; return }
         val deadline = p.getLong("checkin_deadline", 0L)
         if (deadline <= 0L) { countdown.text = "--:--"; status.text = "स्थिति: मॉनिटरिंग चालू"; return }
