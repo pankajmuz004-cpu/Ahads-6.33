@@ -26,7 +26,8 @@ object EmergencyDispatcher {
         var sent = 0
         var failed = 0
         try {
-            val manager = if (Build.VERSION.SDK_INT >= 31) context.getSystemService(SmsManager::class.java) else @Suppress("DEPRECATION") SmsManager.getDefault()
+            @Suppress("DEPRECATION")
+            val manager: SmsManager = if (Build.VERSION.SDK_INT >= 31) context.getSystemService(SmsManager::class.java) else SmsManager.getDefault()
             for (number in numbers) {
                 try {
                     val parts = manager.divideMessage(message)
