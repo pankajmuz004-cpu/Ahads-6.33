@@ -39,10 +39,10 @@ class HistoryActivity : Activity() {
                     .setTitle("इतिहास साफ करें?")
                     .setMessage("सभी सेव किए गए अलर्ट रिकॉर्ड हट जाएंगे।")
                     .setNegativeButton("रद्द करें", null)
-                    .setPositiveButton("साफ करें") { _, _ ->
+                    .setPositiveButton("साफ करें", android.content.DialogInterface.OnClickListener { _, _ ->
                         getSharedPreferences("ahads", MODE_PRIVATE).edit().remove("alert_history").apply()
                         renderHistory()
-                    }.show()
+                    }).show()
             }
         })
         root.addView(Button(this).apply {
