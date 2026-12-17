@@ -42,30 +42,29 @@ jobs:
           echo "Extracted project files:"
           find /tmp/ahads-source -maxdepth 5 -type f | head -200
 
-      - name: Locate Gradle project and build APK
+      - name: Locate the newest countdown-enabled Android project and build APK
         shell: bash
         run: |
           set -euo pipefail
           PROJECT_DIR=""
-          SETTINGS_FILE="$(find /tmp/ahads-source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
-          if [ -n "$SETTINGS_FILE" ]; then
-            PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
-          else
-            BUILD_FILE="$(find /tmp/ahads-source -type f \( -name build.gradle -o -name build.gradle.kts \) ! -path '*/app/*' -print -quit)"
-            if [ -n "$BUILD_FILE" ]; then
-              PROJECT_DIR="$(dirname "$BUILD_FILE")"
+          while IFS= read -r settings; do
+            candidate="$(dirname "$settings")"
+            main_file="$candidate/app/src/main/java/com/ahads/safety/MainActivity.kt"
+            if [ -f "$main_file" ] && grep -qF "बाकी Check-in समय" "$main_file"; then
+              PROJECT_DIR="$candidate"
+              echo "Selected countdown-enabled project: $PROJECT_DIR"
+              break
             fi
-          fi
+          done < <(find /tmp/ahads-source -type f \( -name settings.gradle -o -name settings.gradle.kts \) | sort -r)
+
           if [ -z "$PROJECT_DIR" ]; then
-            echo "::error::The uploaded ZIP files do not contain settings.gradle or a root build.gradle."
-            echo "Top-level extracted contents:"
-            find /tmp/ahads-source -maxdepth 4 -type f | sort | head -200
+            echo "::error::No Android source with the visible Check-in countdown was found."
+            echo "Refusing to silently build an older project version."
             exit 1
           fi
-          echo "Using Android Gradle project: $PROJECT_DIR"
-          APP_BUILD_FILE="$(find "$PROJECT_DIR/app" -maxdepth 1 -type f -name 'build.gradle' -print -quit)"
-          if [ -z "$APP_BUILD_FILE" ]; then
-            echo "::error::Could not find app/build.gradle to align Java and Kotlin targets."
+          APP_BUILD_FILE="$PROJECT_DIR/app/build.gradle"
+          if [ ! -f "$APP_BUILD_FILE" ]; then
+            echo "::error::Could not find app/build.gradle."
             exit 1
           fi
           cat >> "$APP_BUILD_FILE" <<'GRADLE'
@@ -84,7 +83,6 @@ jobs:
               }
           }
           GRADLE
-          # Apply reviewed Android safety-alert fixes from repository overrides.
           if [ -d "$GITHUB_WORKSPACE/android-overrides/app" ]; then
             cp -R "$GITHUB_WORKSPACE/android-overrides/app/." "$PROJECT_DIR/app/"
           fi
