@@ -119,7 +119,18 @@ class SensorMonitorService : Service(), SensorEventListener {
         siren = null
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(34)
     }
-    private fun notification(text: String) = NotificationCompat.Builder(this, "ahads_service").setSmallIcon(android.R.drawable.ic_lock_idle_lock).setContentTitle("AHADS 6.33 सक्रिय").setContentText(text).setOngoing(true).setPriority(NotificationCompat.PRIORITY_LOW).build()
+    private fun notification(text: String): android.app.Notification {
+        val historyIntent = Intent(this, HistoryActivity::class.java)
+        val historyPendingIntent = PendingIntent.getActivity(this, 35, historyIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, "ahads_service")
+            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+            .setContentTitle("AHADS 6.33 सक्रिय")
+            .setContentText("$text • इतिहास देखने के लिए टैप करें")
+            .setContentIntent(historyPendingIntent)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
