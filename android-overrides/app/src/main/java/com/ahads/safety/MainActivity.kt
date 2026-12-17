@@ -47,7 +47,7 @@ class MainActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(root) })
         requestRuntimePermissions()
     }
-    override fun onResume() { super.onResume(); handler.removeCallbacks(tick); handler.post(tick) }
+    override fun onResume() { super.onResume(); updateCountdown(); handler.removeCallbacks(tick); handler.post(tick) }
     override fun onPause() { handler.removeCallbacks(tick); super.onPause() }
     private fun updateCountdown() {
         val p = getSharedPreferences("ahads", MODE_PRIVATE)
@@ -76,6 +76,6 @@ class MainActivity : Activity() {
         if (needed.isNotEmpty()) requestPermissions(needed.toTypedArray(), 21) else resumeMonitoringIfPreviouslyEnabled()
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) { super.onRequestPermissionsResult(requestCode, permissions, grantResults); if (requestCode == 21 || requestCode == 22) { val ok = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED; if (ok) resumeMonitoringIfPreviouslyEnabled() else toast("मॉनिटरिंग के लिए Notifications अनुमति जरूरी है") } }
-    private fun resumeMonitoringIfPreviouslyEnabled() { val p = getSharedPreferences("ahads", MODE_PRIVATE); if (!p.getBoolean("auto_monitor_enabled", false)) return; val m = p.getInt("checkin_minutes", 5).coerceAtLeast(5); try { val i = Intent(this, SensorMonitorService::class.java).putExtra("minutes", m); if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i); status.text = "स्थिति: AUTO SENSOR सक्रिय" } catch (e: Exception) { status.text = "स्थिति: मॉनिटरिंग शुरू नहीं हुई"; toast("मॉनिटरिंग शुरू नहीं हो सकी: ${e.message}") } }
+    private fun resumeMonitoringIfPreviouslyEnabled() { val p = getSharedPreferences("ahads", MODE_PRIVATE); if (!p.getBoolean("auto_monitor_enabled", false)) return; val m = p.getInt("checkin_minutes", 5).coerceAtLeast(5); try { val i = Intent(this, SensorMonitorService::class.java).putExtra("minutes", m).putExtra("resume_existing", true); if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i); status.text = "स्थिति: AUTO SENSOR सक्रिय"; updateCountdown() } catch (e: Exception) { status.text = "स्थिति: मॉनिटरिंग शुरू नहीं हुई"; toast("मॉनिटरिंग शुरू नहीं हो सकी: ${e.message}") } }
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 }
