@@ -45,13 +45,21 @@ class SensorMonitorService : Service(), SensorEventListener {
             ACTION_STOP_ALERT -> stopAlert()
             ACTION_START_ALERT -> startAlert(intent.getStringExtra("message") ?: "AHADS सुरक्षा अलर्ट। क्या आप सुरक्षित हैं?")
             else -> {
-                val mins = intent?.getIntExtra("minutes", 5) ?: 5
-                checkInMs = mins.coerceAtLeast(5) * 60_000L
-                val deadline = System.currentTimeMillis() + checkInMs
-                getSharedPreferences("ahads", MODE_PRIVATE).edit().putLong("checkin_deadline", deadline).apply()
+                val mins = intent?.getIntExtra("minutes", 5)?.coerceAtLeast(5) ?: 5
+                checkInMs = mins * 60_000L
+                val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
+                val now = System.currentTimeMillis()
+                val savedDeadline = prefs.getLong("checkin_deadline", 0L)
+                val resumeExisting = intent?.getBooleanExtra("resume_existing", false) == true
+                val deadline = if (resumeExisting && savedDeadline > now) savedDeadline else now + checkInMs
+                prefs.edit().putLong("checkin_deadline", deadline).apply()
                 handler.removeCallbacksAndMessages(null)
-                if (checkInMs > 60_000L) handler.postDelayed({ issueOneMinuteWarning() }, checkInMs - 60_000L)
-                handler.postDelayed({ issueAlert("Safety Check-in समय पूरा हुआ। क्या आप सुरक्षित हैं?") }, checkInMs)
+                val remaining = (deadline - now).coerceAtLeast(0L)
+                if (remaining == 0L) handler.post { issueAlert("Safety Check-in समय पूरा हुआ। क्या आप सुरक्षित हैं?") }
+                else {
+                    if (remaining > 60_000L) handler.postDelayed({ issueOneMinuteWarning() }, remaining - 60_000L)
+                    handler.postDelayed({ issueAlert("Safety Check-in समय पूरा हुआ। क्या आप सुरक्षित हैं?") }, remaining)
+                }
             }
         }
         return START_STICKY
