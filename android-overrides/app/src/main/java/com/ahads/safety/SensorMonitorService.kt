@@ -56,6 +56,7 @@ class SensorMonitorService : Service(), SensorEventListener {
                 val remaining = (deadline - now).coerceAtLeast(0L)
                 if (remaining == 0L) handler.post { issueAlert("Safety Check-in समय पूरा हुआ। क्या आप सुरक्षित हैं?") }
                 else {
+                    if (remaining > 60_000L) handler.postDelayed({ issueOneMinuteWarning() }, remaining - 60_000L)
                     handler.postDelayed({ issueAlert("Safety Check-in समय पूरा हुआ। क्या आप सुरक्षित हैं?") }, remaining)
                 }
             }
