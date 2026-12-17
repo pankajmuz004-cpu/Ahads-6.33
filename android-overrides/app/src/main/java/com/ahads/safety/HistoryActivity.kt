@@ -1,0 +1,89 @@
+package com.ahads.safety
+
+import android.app.Activity
+import android.os.Bundle
+import android.view.Gravity
+import android.widget.*
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class HistoryActivity : Activity() {
+    private lateinit var list: LinearLayout
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 24, 24, 24)
+        }
+        root.addView(TextView(this).apply {
+            text = "AHADS 6.33\nआपातकालीन घटना इतिहास"
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 16)
+        })
+        root.addView(TextView(this).apply {
+            text = "यह रिकॉर्ड इसी फोन में सेव होता है। इसमें अलर्ट का समय और कारण दिखेगा।"
+            textSize = 14f
+            setPadding(0, 0, 0, 16)
+        })
+        val scroll = ScrollView(this)
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(list)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(Button(this).apply {
+            text = "इतिहास साफ करें"
+            setOnClickListener {
+                AlertDialog.Builder(this@HistoryActivity)
+                    .setTitle("इतिहास साफ करें?")
+                    .setMessage("सभी सेव किए गए अलर्ट रिकॉर्ड हट जाएंगे।")
+                    .setNegativeButton("रद्द करें", null)
+                    .setPositiveButton("साफ करें") { _, _ ->
+                        getSharedPreferences("ahads", MODE_PRIVATE).edit().remove("alert_history").apply()
+                        renderHistory()
+                    }.show()
+            }
+        })
+        root.addView(Button(this).apply {
+            text = "बंद करें"
+            setOnClickListener { finish() }
+        })
+        setContentView(root)
+        renderHistory()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::list.isInitialized) renderHistory()
+    }
+
+    private fun renderHistory() {
+        list.removeAllViews()
+        val raw = getSharedPreferences("ahads", MODE_PRIVATE).getString("alert_history", "") ?: ""
+        val entries = raw.lineSequence().filter { it.isNotBlank() }.toList()
+        if (entries.isEmpty()) {
+            list.addView(TextView(this).apply {
+                text = "अभी तक कोई आपातकालीन अलर्ट रिकॉर्ड नहीं है।"
+                textSize = 18f
+                gravity = Gravity.CENTER
+                setPadding(12, 40, 12, 40)
+            })
+            return
+        }
+        val formatter = SimpleDateFormat("dd-MM-yyyy, hh:mm:ss a", Locale("hi", "IN"))
+        entries.forEach { entry ->
+            val split = entry.split(" | ", limit = 2)
+            val timestamp = split.firstOrNull()?.toLongOrNull()
+            val message = split.getOrNull(1) ?: entry
+            val date = timestamp?.let { formatter.format(Date(it)) } ?: "समय उपलब्ध नहीं"
+            list.addView(TextView(this).apply {
+                text = "• $date\n$message"
+                textSize = 17f
+                setPadding(14, 14, 14, 14)
+                setBackgroundResource(android.R.drawable.dialog_holo_light_frame)
+            })
+            list.addView(Space(this).apply { minimumHeight = 10 })
+        }
+    }
+}
