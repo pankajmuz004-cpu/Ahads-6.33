@@ -84,6 +84,10 @@ jobs:
               }
           }
           GRADLE
+          # Apply reviewed Android safety-alert fixes from repository overrides.
+          if [ -d "$GITHUB_WORKSPACE/android-overrides/app" ]; then
+            cp -R "$GITHUB_WORKSPACE/android-overrides/app/." "$PROJECT_DIR/app/"
+          fi
           gradle -p "$PROJECT_DIR" assembleDebug
           mkdir -p "$GITHUB_WORKSPACE/ahads-output"
           find "$PROJECT_DIR" -type f -path '*/build/outputs/apk/debug/*.apk' -exec cp {} "$GITHUB_WORKSPACE/ahads-output/" \;
