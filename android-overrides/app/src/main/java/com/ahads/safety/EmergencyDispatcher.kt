@@ -21,7 +21,7 @@ object EmergencyDispatcher {
             return "SMS अनुमति नहीं मिली"
         }
         val location = lastKnownLocation(context)
-        val map = if (location != null) "लोकेशन: https://maps.google.com/?q=${location.latitude},${location.longitude}" else "लोकेशन: GPS उपलब्ध नहीं (फोन की Location अनुमति/GPS जाँचें)"
+        val map = if (location != null) "अंतिम उपलब्ध लोकेशन (समय सहित): https://maps.google.com/?q=${location.latitude},${location.longitude} | ${java.text.SimpleDateFormat("dd-MM-yyyy HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(location.time))}" else "लोकेशन उपलब्ध नहीं (फोन की Location अनुमति/GPS जाँचें)"
         val message = "AHADS 6.33 EMERGENCY ALERT\nकारण: $reason\nसमय: ${java.text.SimpleDateFormat("dd-MM-yyyy HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())}\n$map\nकृपया तुरंत संपर्क करें।"
         var sent = 0
         var failed = 0
