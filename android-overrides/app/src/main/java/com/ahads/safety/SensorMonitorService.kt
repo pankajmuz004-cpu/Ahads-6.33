@@ -38,7 +38,6 @@ class SensorMonitorService : Service(), SensorEventListener {
         if (accelerometer != null) sensorManager.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_NORMAL)
         else getSharedPreferences("ahads", MODE_PRIVATE).edit().putBoolean("accelerometer_available", false).apply()
         startBleScan()
-        handler.postDelayed({ issueAlert("Safety Check-in समय पूरा हुआ। क्या आप सुरक्षित हैं?") }, checkInMs)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -57,7 +56,6 @@ class SensorMonitorService : Service(), SensorEventListener {
                 val remaining = (deadline - now).coerceAtLeast(0L)
                 if (remaining == 0L) handler.post { issueAlert("Safety Check-in समय पूरा हुआ। क्या आप सुरक्षित हैं?") }
                 else {
-                    if (remaining > 60_000L) handler.postDelayed({ issueOneMinuteWarning() }, remaining - 60_000L)
                     handler.postDelayed({ issueAlert("Safety Check-in समय पूरा हुआ। क्या आप सुरक्षित हैं?") }, remaining)
                 }
             }
@@ -102,6 +100,7 @@ class SensorMonitorService : Service(), SensorEventListener {
         val now = System.currentTimeMillis()
         if (now - lastAlert < 20_000L) return
         lastAlert = now
+        EmergencyDispatcher.send(this, message)
         startAlert(message)
         val i = Intent(this, AlertActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("message", message)
         val pi = PendingIntent.getActivity(this, 34, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
