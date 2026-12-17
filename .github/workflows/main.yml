@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - feature/early-warning-sensor-location
 
 jobs:
   build:
