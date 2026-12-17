@@ -1,7 +1,6 @@
 package com.ahads.safety
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.*
@@ -11,6 +10,7 @@ import java.util.Locale
 
 class HistoryActivity : Activity() {
     private lateinit var list: LinearLayout
+    private var clearArmed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,16 +34,18 @@ class HistoryActivity : Activity() {
         scroll.addView(list)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(Button(this).apply {
-            text = "इतिहास साफ करें"
+            text = "इतिहास साफ करें (पुष्टि के लिए दोबारा दबाएँ)"
             setOnClickListener {
-                AlertDialog.Builder(this@HistoryActivity)
-                    .setTitle("इतिहास साफ करें?")
-                    .setMessage("सभी सेव किए गए अलर्ट रिकॉर्ड हट जाएंगे।")
-                    .setNegativeButton("रद्द करें", null)
-                    .setPositiveButton("साफ करें", android.content.DialogInterface.OnClickListener { dialog: android.content.DialogInterface, which: Int ->
-                        getSharedPreferences("ahads", MODE_PRIVATE).edit().remove("alert_history").apply()
-                        renderHistory()
-                    }).show()
+                if (!clearArmed) {
+                    clearArmed = true
+                    Toast.makeText(this@HistoryActivity, "इतिहास हटाने के लिए 5 सेकंड के भीतर फिर दबाएँ।", Toast.LENGTH_LONG).show()
+                    postDelayed({ clearArmed = false }, 5000)
+                } else {
+                    getSharedPreferences("ahads", MODE_PRIVATE).edit().remove("alert_history").apply()
+                    clearArmed = false
+                    renderHistory()
+                    Toast.makeText(this@HistoryActivity, "इतिहास साफ किया गया।", Toast.LENGTH_SHORT).show()
+                }
             }
         })
         root.addView(Button(this).apply {
