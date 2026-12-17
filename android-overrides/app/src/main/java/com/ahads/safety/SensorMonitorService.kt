@@ -47,7 +47,10 @@ class SensorMonitorService : Service(), SensorEventListener {
             else -> {
                 val mins = intent?.getIntExtra("minutes", 5) ?: 5
                 checkInMs = mins.coerceAtLeast(5) * 60_000L
+                val deadline = System.currentTimeMillis() + checkInMs
+                getSharedPreferences("ahads", MODE_PRIVATE).edit().putLong("checkin_deadline", deadline).apply()
                 handler.removeCallbacksAndMessages(null)
+                if (checkInMs > 60_000L) handler.postDelayed({ issueOneMinuteWarning() }, checkInMs - 60_000L)
                 handler.postDelayed({ issueAlert("Safety Check-in समय पूरा हुआ। क्या आप सुरक्षित हैं?") }, checkInMs)
             }
         }
@@ -77,6 +80,15 @@ class SensorMonitorService : Service(), SensorEventListener {
             }
             scanner?.startScan(scanCallback)
         } catch (_: Exception) { }
+    }
+    private fun issueOneMinuteWarning() {
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(35, NotificationCompat.Builder(this, "ahads_alerts")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("AHADS 6.33 • 1 मिनट बाकी")
+            .setContentText("कृपया Safety Check-in की पुष्टि करें।")
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).build())
+        try { if (Build.VERSION.SDK_INT >= 26) vibrator?.vibrate(VibrationEffect.createOneShot(250, VibrationEffect.DEFAULT_AMPLITUDE)) else { @Suppress("DEPRECATION") vibrator?.vibrate(250) } } catch (_: Exception) { }
     }
     private fun issueAlert(message: String) {
         val now = System.currentTimeMillis()
