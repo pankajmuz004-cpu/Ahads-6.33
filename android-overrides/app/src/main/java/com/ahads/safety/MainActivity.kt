@@ -32,7 +32,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply { text = "बाकी Check-in समय"; textSize = 16f; gravity = Gravity.CENTER; setPadding(0,10,0,0) })
         countdown = TextView(this).apply { text = "--:--"; textSize = 42f; gravity = Gravity.CENTER; setTextColor(0xFF0D47A1.toInt()); setPadding(0,4,0,16) }
         root.addView(countdown)
-        contact = EditText(this).apply { hint = "आपातकालीन संपर्क नंबर (भारत)"; inputType = 3; setText(prefs.getString("contact", "") ?: "") }
+        contact = EditText(this).apply { hint = "Emergency नंबर (कॉमा से अलग करें)"; inputType = 3; setText(prefs.getString("contact", "") ?: "") }
         root.addView(contact)
         mins = EditText(this).apply { hint = "Safety Check-in मिनट (न्यूनतम 5)"; inputType = 2; setText(prefs.getInt("checkin_minutes", 5).toString()) }
         root.addView(mins)
@@ -41,7 +41,7 @@ class MainActivity : Activity() {
         root.addView(Button(this).apply { text = "आपातकालीन घटना इतिहास देखें"; setOnClickListener { startActivity(Intent(this@MainActivity, HistoryActivity::class.java)) } })
         root.addView(Button(this).apply { text = "सुरक्षा अलर्ट टेस्ट"; setOnClickListener { startActivity(Intent(this@MainActivity, AlertActivity::class.java)) } })
         root.addView(Button(this).apply { text = "112 डायलर खोलें"; setOnClickListener { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) } })
-        root.addView(Button(this).apply { text = "इमरजेंसी संदेश तैयार करें"; setOnClickListener { val n = prefs.getString("contact", "") ?: ""; if (n.isBlank()) toast("पहले संपर्क नंबर सेव करें") else { val i = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$n")); i.putExtra("sms_body", "मुझे सहायता की आवश्यकता हो सकती है। कृपया मुझसे संपर्क करें।"); startActivity(i) } } })
+        root.addView(Button(this).apply { text = "तत्काल SOS • संपर्कों को अलर्ट भेजें"; setOnClickListener { val result = EmergencyDispatcher.send(this@MainActivity, "यूज़र ने SOS दबाया"); toast(result) } })
         root.addView(Button(this).apply { text = "AUTO SENSOR बंद करें"; setOnClickListener { prefs.edit().putBoolean("auto_monitor_enabled", false).putLong("checkin_deadline", 0L).apply(); stopService(Intent(this@MainActivity, SensorMonitorService::class.java)); status.text = "स्थिति: बंद"; countdown.text = "--:--" } })
         root.addView(TextView(this).apply { text = "ध्यान दें: यह प्रायोगिक सहायता ऐप है, प्रमाणित सुरक्षा उपकरण नहीं। हलचल खतरे का प्रमाण नहीं है। 112 कॉल/SMS आप स्वयं पुष्टि करके करेंगे।"; textSize = 12f; setPadding(4,16,4,8) })
         setContentView(ScrollView(this).apply { addView(root) })
@@ -73,6 +73,9 @@ class MainActivity : Activity() {
         val needed = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= 31) { if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.BLUETOOTH_SCAN); if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.BLUETOOTH_CONNECT) }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.SEND_SMS)
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.ACCESS_COARSE_LOCATION)
         if (needed.isNotEmpty()) requestPermissions(needed.toTypedArray(), 21) else resumeMonitoringIfPreviouslyEnabled()
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) { super.onRequestPermissionsResult(requestCode, permissions, grantResults); if (requestCode == 21 || requestCode == 22) { val ok = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED; if (ok) resumeMonitoringIfPreviouslyEnabled() else toast("मॉनिटरिंग के लिए Notifications अनुमति जरूरी है") } }
