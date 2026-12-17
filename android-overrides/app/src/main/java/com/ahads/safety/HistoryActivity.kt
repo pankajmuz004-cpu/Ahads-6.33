@@ -1,6 +1,7 @@
 package com.ahads.safety
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.*
@@ -39,7 +40,7 @@ class HistoryActivity : Activity() {
                     .setTitle("इतिहास साफ करें?")
                     .setMessage("सभी सेव किए गए अलर्ट रिकॉर्ड हट जाएंगे।")
                     .setNegativeButton("रद्द करें", null)
-                    .setPositiveButton("साफ करें", android.content.DialogInterface.OnClickListener { _, _ ->
+                    .setPositiveButton("साफ करें", android.content.DialogInterface.OnClickListener { dialog: android.content.DialogInterface, which: Int ->
                         getSharedPreferences("ahads", MODE_PRIVATE).edit().remove("alert_history").apply()
                         renderHistory()
                     }).show()
