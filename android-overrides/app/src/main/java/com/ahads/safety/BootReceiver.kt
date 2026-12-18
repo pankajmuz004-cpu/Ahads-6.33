@@ -23,6 +23,7 @@ class BootReceiver : BroadcastReceiver() {
         val minutes = prefs.getInt("checkin_minutes", 5).coerceAtLeast(5)
         val serviceIntent = Intent(context, SensorMonitorService::class.java)
             .putExtra("minutes", minutes)
+            .putExtra("resume_existing", true)
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
