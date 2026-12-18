@@ -71,10 +71,10 @@ class SensorMonitorService : Service(), SensorEventListener {
                 prefs.edit().putLong("checkin_deadline", deadline).apply()
                 handler.removeCallbacksAndMessages(null)
                 val remaining = (deadline - now).coerceAtLeast(0L)
-                if (remaining == 0L) handler.post { issueAlert("Safety Check-in समय पूरा हुआ। क्या आप सुरक्षित हैं?") }
+                if (remaining == 0L) handler.post { issueCheckInReminder() }
                 else {
                     if (remaining > 60_000L) handler.postDelayed({ issueOneMinuteWarning() }, remaining - 60_000L)
-                    handler.postDelayed({ issueAlert("Safety Check-in समय पूरा हुआ। क्या आप सुरक्षित हैं?") }, remaining)
+                    handler.postDelayed({ issueCheckInReminder() }, remaining)
                 }
             }
         }
@@ -161,6 +161,29 @@ class SensorMonitorService : Service(), SensorEventListener {
             .setContentText("कृपया Safety Check-in की पुष्टि करें।")
             .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).build())
         try { if (Build.VERSION.SDK_INT >= 26) vibrator?.vibrate(VibrationEffect.createOneShot(250, VibrationEffect.DEFAULT_AMPLITUDE)) else { @Suppress("DEPRECATION") vibrator?.vibrate(250) } } catch (_: Exception) { }
+    }
+    // A missed check-in is a reminder, not proof of an emergency.
+    // Do not open the emergency screen, start a siren, or contact anyone here.
+    private fun issueCheckInReminder() {
+        val now = System.currentTimeMillis()
+        val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
+        prefs.edit().putLong("last_checkin_expired", now)
+            .putString("last_checkin_status", "Awaiting user confirmation").apply()
+        val intent = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val pending = PendingIntent.getActivity(this, 37, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(37, NotificationCompat.Builder(this, "ahads_alerts")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("AHADS 6.33 • Check-in बाकी है")
+            .setContentText("समय पूरा हुआ। क्या आप सुरक्षित हैं? सुरक्षित हों तो Check-in Reset करें।")
+            .setContentIntent(pending).setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH).build())
+        try {
+            if (Build.VERSION.SDK_INT >= 26) vibrator?.vibrate(VibrationEffect.createOneShot(300, VibrationEffect.DEFAULT_AMPLITUDE))
+            else { @Suppress("DEPRECATION") vibrator?.vibrate(300) }
+        } catch (_: Exception) { }
     }
     private fun issueAlert(message: String) {
         val now = System.currentTimeMillis()
