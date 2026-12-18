@@ -13,7 +13,7 @@ class SensorMonitorService : Service(), SensorEventListener {
     companion object {
         const val ACTION_START_ALERT = "com.ahads.safety.START_ALERT"
         const val ACTION_STOP_ALERT = "com.ahads.safety.STOP_ALERT"
-        private const val MOTION_THRESHOLD = 1.8f // m/s² after gravity removal; ignore small sensor noise
+        private const val MOTION_THRESHOLD = 1.0f // m/s² after gravity removal; balanced sensitivity for ordinary phone movement
     }
     private lateinit var sensorManager: SensorManager
     private var lastAlert = 0L
