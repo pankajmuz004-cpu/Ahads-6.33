@@ -45,7 +45,8 @@ class MainActivity : Activity() {
         root.addView(Button(this).apply { text = "आपातकालीन घटना इतिहास देखें"; setOnClickListener { startActivity(Intent(this@MainActivity, HistoryActivity::class.java)) } })
         root.addView(Button(this).apply { text = "सुरक्षा अलर्ट टेस्ट"; setOnClickListener { startActivity(Intent(this@MainActivity, AlertActivity::class.java)) } })
         root.addView(Button(this).apply { text = "112 डायलर खोलें"; setOnClickListener { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) } })
-        root.addView(Button(this).apply { text = "तत्काल SOS • संपर्कों को अलर्ट संदेश तैयार करें"; setOnClickListener { val result = EmergencyDispatcher.send(this@MainActivity, "यूज़र ने SOS दबाया"); toast(result) } })
+        root.addView(Button(this).apply { text = "GPS / Location चालू करें"; setOnClickListener { openLocationSettings() } })
+        root.addView(Button(this).apply { text = "तत्काल SOS • संपर्कों को अलर्ट संदेश तैयार करें"; setOnClickListener { if (!isLocationEnabled()) { toast("फोन की Location बंद है। इसे चालू करें, फिर SOS दोबारा दबाएँ।"); openLocationSettings() } else { val result = EmergencyDispatcher.send(this@MainActivity, "यूज़र ने SOS दबाया"); toast(result) } } })
         root.addView(Button(this).apply { text = "AUTO SENSOR बंद करें"; setOnClickListener { prefs.edit().putBoolean("auto_monitor_enabled", false).putLong("checkin_deadline", 0L).apply(); stopService(Intent(this@MainActivity, SensorMonitorService::class.java)); status.text = "स्थिति: बंद"; countdown.text = "--:--" } })
         root.addView(TextView(this).apply { text = "ध्यान दें: यह प्रायोगिक सहायता ऐप है, प्रमाणित सुरक्षा उपकरण नहीं। हलचल खतरे का प्रमाण नहीं है। 112 कॉल आप स्वयं पुष्टि करके करेंगे। SOS संदेश SMS ऐप में खुलेगा; Send दबाने से पहले जाँचें। लोकेशन अंतिम उपलब्ध हो सकती है, Live GPS की गारंटी नहीं।"; textSize = 12f; setPadding(4,16,4,8) })
         setContentView(ScrollView(this).apply { addView(root) })
@@ -102,5 +103,17 @@ class MainActivity : Activity() {
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) { super.onRequestPermissionsResult(requestCode, permissions, grantResults); if (requestCode == 21 || requestCode == 22) { val ok = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED; if (ok) resumeMonitoringIfPreviouslyEnabled() else toast("मॉनिटरिंग के लिए Notifications अनुमति जरूरी है") } }
     private fun resumeMonitoringIfPreviouslyEnabled() { val p = getSharedPreferences("ahads", MODE_PRIVATE); if (!p.getBoolean("auto_monitor_enabled", false)) return; val m = p.getInt("checkin_minutes", 5).coerceAtLeast(5); try { val i = Intent(this, SensorMonitorService::class.java).putExtra("minutes", m).putExtra("resume_existing", true); if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i); status.text = "स्थिति: AUTO SENSOR सक्रिय"; updateCountdown() } catch (e: Exception) { status.text = "स्थिति: मॉनिटरिंग शुरू नहीं हुई"; toast("मॉनिटरिंग शुरू नहीं हो सकी: ${e.message}") } }
+    private fun isLocationEnabled(): Boolean {
+        return try {
+            val lm = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
+            if (Build.VERSION.SDK_INT >= 28) lm.isLocationEnabled
+            else lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) ||
+                lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER)
+        } catch (_: Exception) { false }
+    }
+    private fun openLocationSettings() {
+        try { startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+        catch (_: Exception) { toast("फोन Settings में Location चालू करें") }
+    }
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 }
