@@ -1,34 +1,25 @@
-# Ahads-6.33
-AHADS 6.33 – Human Life Anti Defence System. Android-based personal safety application with Safety Check-in, Emergency SOS (India 112), Motion Sensor Alerts, Vibration Notifications and Emergency Contact Support.
+# AHADS 6.33
+**Human Life Anti Defence System — Life Decision Intelligence**
 
+Android personal-safety prototype with Safety Check-in, motion indicator, user-confirmed SOS hand-off, and emergency-contact support.
 
-## Exact Location Sharing — Consent Required
+## Current handover status
+This repository contains a working Android **debug-build pipeline**, not a market-approved safety product. GitHub Actions run #59 compiled the current Android/Kotlin source successfully; verify the final run and artifact status in [GitHub Actions](https://github.com/pankajmuz004-cpu/Ahads-6.33/actions).
 
-AHADS may share a person's current/near-real-time location only when that person has installed AHADS (or uses an explicitly authorized sharing flow), signed in/paired the device, and granted Android location permission. The person must clearly see who can view their location, the sharing duration, and an always-available Stop Sharing control. Emergency sharing may be triggered by that person's SOS or configured safety workflow and must show the last location timestamp and accuracy; stale/unavailable GPS must never be presented as live. No covert tracking, number-only lookup, SIM tracking, or locating arbitrary people is permitted. Location access must be minimized, encrypted in transit, access-logged, revocable, and deleted according to a disclosed retention policy. A recipient must not be able to silently enable another person's tracking.
+### Current behavior
+- Safety Check-in enforces a minimum 5-minute timer.
+- User-enabled foreground monitoring can show notifications/vibration and record motion indicators where supported.
+- Motion is not proof of danger and does not automatically call 112 or send SMS.
+- The 112 action opens the phone dialer; the user places the call.
+- SOS prepares an SMS in the phone's messaging app; the user reviews and presses Send.
+- If Location is off, the app can open Android Location Settings.
+- Android 11+ attempts a fresh location fix during SOS. If it cannot obtain one, any cached location is labelled last-known, with capture time/accuracy; Android 8–10 currently uses last-known location only.
+- Location sharing is not guaranteed and must not be described as live unless a fresh fix is actually obtained.
 
-### Release acceptance checks for location sharing
-- Verify foreground and (separately consented) background location permission flows on supported Android versions.
-- Show latitude/longitude, map link, accuracy radius, and capture time; label cached location as last known.
-- Test denied permission, GPS off, airplane mode, poor signal, battery saver, app force-stop, and permission revocation.
-- Pair devices using a one-time invite/QR and explicit acceptance on both devices; support unpair/revoke immediately.
-- Encrypt transport and avoid storing precise location longer than necessary; never log raw coordinates in analytics.
-- Do not claim that arbitrary persons can be located or that emergency delivery is guaranteed.
+## Not yet available
+Secure two-phone pairing, mutual consent/revocation, authenticated location relay/backend, signed customer release APK/AAB, Play Store publication, physical-device reliability testing, and production privacy/security/legal review are not complete.
 
+## Privacy and safety boundary
+No covert tracking, phone-number-only location lookup, SIM tracking, or locating arbitrary people. A second device must have AHADS installed, be paired with explicit acceptance by both people, and grant its own permissions before any sharing feature can be enabled. The present prototype does not yet implement that secure network.
 
-## Police & Emergency Services Mode — phased, authorization required
-
-AHADS is planned for three distinct use areas: (1) citizen safety, (2) police/authorized officer field support, and (3) emergency-response team coordination. The current Android prototype is **not** an official police application and does not connect to police databases, dispatch systems, CCTNS, emergency control rooms, or government identity systems.
-
-### Proposed officer workflow (pilot only until department approval)
-- Officer-controlled duty check-in and optional shift safety timer.
-- Officer-initiated SOS with the officer's own consented location, timestamp, and accuracy label.
-- Incident note/report draft with time, place, category, and optional citizen-submitted attachments.
-- Team coordination only between verified, authorized accounts; role-based access, audit logs, encryption, retention limits, and revocation are mandatory.
-- Citizen location is shared only through an explicit, visible consent flow or a legally authorized official process. No phone-number lookup, covert tracking, SIM tracking, or unrestricted person search.
-- Any production integration with police systems requires written departmental authorization, security review, applicable legal review, and approved APIs.
-
-### Release boundary
-The current build does not implement officer identity verification, dispatch integration, multi-device live location relay, cloud incident storage, or an authorized police backend. These must not be advertised as available features. A local prototype or demo screen is not proof of official adoption.
-
-## Current safety handoff behavior
-SOS prepares a message in the phone's SMS application for the user to review and send. AHADS does not silently send SMS. The location included, when available, is explicitly marked as the **last known location**, with capture time and approximate accuracy; it is not guaranteed to be fresh/live. The 112 button opens the dialer and the user places the call.
+Never claim guaranteed threat detection, prediction of another person's intentions, automatic emergency dispatch, or certified protection.
