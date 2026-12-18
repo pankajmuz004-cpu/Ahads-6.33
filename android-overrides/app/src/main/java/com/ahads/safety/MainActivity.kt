@@ -44,9 +44,9 @@ class MainActivity : Activity() {
         root.addView(Button(this).apply { text = "आपातकालीन घटना इतिहास देखें"; setOnClickListener { startActivity(Intent(this@MainActivity, HistoryActivity::class.java)) } })
         root.addView(Button(this).apply { text = "सुरक्षा अलर्ट टेस्ट"; setOnClickListener { startActivity(Intent(this@MainActivity, AlertActivity::class.java)) } })
         root.addView(Button(this).apply { text = "112 डायलर खोलें"; setOnClickListener { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) } })
-        root.addView(Button(this).apply { text = "तत्काल SOS • संपर्कों को अलर्ट भेजें"; setOnClickListener { val result = EmergencyDispatcher.send(this@MainActivity, "यूज़र ने SOS दबाया"); toast(result) } })
+        root.addView(Button(this).apply { text = "तत्काल SOS • संपर्कों को अलर्ट संदेश तैयार करें"; setOnClickListener { val result = EmergencyDispatcher.send(this@MainActivity, "यूज़र ने SOS दबाया"); toast(result) } })
         root.addView(Button(this).apply { text = "AUTO SENSOR बंद करें"; setOnClickListener { prefs.edit().putBoolean("auto_monitor_enabled", false).putLong("checkin_deadline", 0L).apply(); stopService(Intent(this@MainActivity, SensorMonitorService::class.java)); status.text = "स्थिति: बंद"; countdown.text = "--:--" } })
-        root.addView(TextView(this).apply { text = "ध्यान दें: यह प्रायोगिक सहायता ऐप है, प्रमाणित सुरक्षा उपकरण नहीं। हलचल खतरे का प्रमाण नहीं है। 112 कॉल/SMS आप स्वयं पुष्टि करके करेंगे।"; textSize = 12f; setPadding(4,16,4,8) })
+        root.addView(TextView(this).apply { text = "ध्यान दें: यह प्रायोगिक सहायता ऐप है, प्रमाणित सुरक्षा उपकरण नहीं। हलचल खतरे का प्रमाण नहीं है। 112 कॉल आप स्वयं पुष्टि करके करेंगे। SOS संदेश SMS ऐप में खुलेगा; Send दबाने से पहले जाँचें। लोकेशन अंतिम उपलब्ध हो सकती है, Live GPS की गारंटी नहीं।"; textSize = 12f; setPadding(4,16,4,8) })
         setContentView(ScrollView(this).apply { addView(root) })
         requestRuntimePermissions()
     }
@@ -79,7 +79,6 @@ class MainActivity : Activity() {
         val needed = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= 31) { if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.BLUETOOTH_SCAN); if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.BLUETOOTH_CONNECT) }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.POST_NOTIFICATIONS)
-        if (checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.SEND_SMS)
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.ACCESS_FINE_LOCATION)
         if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.ACCESS_COARSE_LOCATION)
         if (needed.isNotEmpty()) requestPermissions(needed.toTypedArray(), 21) else resumeMonitoringIfPreviouslyEnabled()
