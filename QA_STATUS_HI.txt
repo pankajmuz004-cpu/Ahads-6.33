@@ -8,21 +8,26 @@ Source-level review:
 [PASS] Minimum 5-minute check-in is enforced by UI/service.
 [PASS] 112 uses ACTION_DIAL; user confirms the call.
 [PASS] Emergency SMS opens composer; user confirms sending.
-[PASS] Monitoring is restored on boot/app update only when previously enabled by user (OS/OEM may restrict it).
-[PASS] Existing check-in deadline is intended to be resumed rather than reset after reboot.
-[PASS] Unauthenticated BLE beacon scan and unused Bluetooth permissions removed to prevent spoofed beacon alerts and unnecessary permission prompts.
+[PASS] Monitoring restoration after boot/app update is attempted only when previously enabled; Android/OEM may restrict it.
+[PASS] Saved check-in deadline is resumed rather than silently reset after service restart.
+[PASS] SOS offers Android Location Settings when phone Location is disabled.
+[PASS] Android 11+ (API 30+) SOS requests a fresh location; if unavailable, fallback is labelled last-known and not live.
+[PASS] Emergency SMS includes location timestamp and accuracy when available; user confirms sending.
+[PASS] Unauthenticated BLE beacon scan and unused Bluetooth permissions removed.
 
 CI:
-[PASS] GitHub Actions debug build #44, #45, #46 and #47 completed successfully at source revisions available in repository history.
-[PASS] Build #47 corresponds to the BLE scan and permission removal commit.
-[NOT BUILT] Signed production APK/AAB and Play Store release.
+[PASS] GitHub Actions run #58 built a debug APK successfully.
+[PASS] GitHub Actions run #59 Android/Kotlin compile step completed successfully for the fresh-location/contact parsing changes; artifact upload completion pending at last inspection.
+[NOT BUILT] Customer-signed production APK/AAB and Play Store release.
 
 Not verified:
 [NOT TESTED] Real Android handset and OEM-specific behavior.
+[NOT TESTED] GPS fresh-fix quality/timeout, denied permissions, Location OFF, airplane mode, weak signal and battery saver.
 [NOT TESTED] Accelerometer sensitivity/false-positive rate, alert sound/vibration, locked-screen behavior.
 [NOT TESTED] Doze, battery saver, force-stop, reboot and notification-denied behavior on target devices.
-[NOT BUILT] Secure phone-to-phone pairing, consent/revocation, live location sharing, cloud relay/backend, GPS fresh-location acquisition, smartwatch support.
+[NOT IMPLEMENTED] Secure phone-to-phone pairing, mutual consent/revocation, live location sharing and authenticated cloud relay/backend.
+[NOT BUILT] Signed production APK/AAB, smartwatch support and Play Store release.
 [NOT REVIEWED] Production privacy/security threat model, legal terms, Play policy, accessibility, data retention and support operations.
 
 Release verdict:
-Prototype only. Do not sell or advertise as guaranteed protection. Before release: implement a secure consent-based network with a real backend or verified peer transport; test on physical devices; complete privacy/security/legal review; create a customer-signed release artifact using an owner-controlled signing key.
+Prototype only. Do not sell or advertise as guaranteed protection. Before release: implement secure consent-based network with a real backend; test on physical devices; complete privacy/security/legal review; create a customer-signed release artifact using an owner-controlled signing key.
