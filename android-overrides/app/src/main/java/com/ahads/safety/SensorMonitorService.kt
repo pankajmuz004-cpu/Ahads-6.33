@@ -15,10 +15,15 @@ class SensorMonitorService : Service(), SensorEventListener {
     companion object {
         const val ACTION_START_ALERT = "com.ahads.safety.START_ALERT"
         const val ACTION_STOP_ALERT = "com.ahads.safety.STOP_ALERT"
+        private const val MOTION_THRESHOLD = 0.9f // m/s² after gravity removal
     }
     private lateinit var sensorManager: SensorManager
     private var lastAlert = 0L
     private var lastMotion = 0L
+    private var gravityX = 0f
+    private var gravityY = 0f
+    private var gravityZ = 0f
+    private var gravityInitialized = false
     private var checkInMs = 5 * 60 * 1000L
     private val handler = Handler(Looper.getMainLooper())
     private var scanner: BluetoothLeScanner? = null
@@ -35,8 +40,14 @@ class SensorMonitorService : Service(), SensorEventListener {
         sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
         vibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
         val accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        if (accelerometer != null) sensorManager.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_NORMAL)
-        else getSharedPreferences("ahads", MODE_PRIVATE).edit().putBoolean("accelerometer_available", false).apply()
+        if (accelerometer != null) {
+            // Faster sampling plus gravity filtering detects ordinary phone movement,
+            // instead of comparing total acceleration with impossible absolute limits.
+            sensorManager.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_GAME)
+            getSharedPreferences("ahads", MODE_PRIVATE).edit().putBoolean("accelerometer_available", true).apply()
+        } else {
+            getSharedPreferences("ahads", MODE_PRIVATE).edit().putBoolean("accelerometer_available", false).apply()
+        }
         startBleScan()
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -65,11 +76,39 @@ class SensorMonitorService : Service(), SensorEventListener {
     }
     override fun onSensorChanged(event: SensorEvent) {
         if (event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
-        val magnitude = sqrt(event.values[0]*event.values[0] + event.values[1]*event.values[1] + event.values[2]*event.values[2])
+
+        // Remove gravity first. The old code tested total acceleration (>25 or <2),
+        // but a stationary phone normally reads about 9.8 m/s², so ordinary motion
+        // was almost never recorded.
+        val alpha = 0.8f
+        if (!gravityInitialized) {
+            gravityX = event.values[0]
+            gravityY = event.values[1]
+            gravityZ = event.values[2]
+            gravityInitialized = true
+            return
+        }
+        gravityX = alpha * gravityX + (1f - alpha) * event.values[0]
+        gravityY = alpha * gravityY + (1f - alpha) * event.values[1]
+        gravityZ = alpha * gravityZ + (1f - alpha) * event.values[2]
+
+        val linearX = event.values[0] - gravityX
+        val linearY = event.values[1] - gravityY
+        val linearZ = event.values[2] - gravityZ
+        val movement = sqrt(linearX * linearX + linearY * linearY + linearZ * linearZ)
         val now = System.currentTimeMillis()
-        if ((magnitude > 25f || magnitude < 2.0f) && now - lastMotion > 15_000L) {
+
+        // Log movement locally for the UI/history. Normal movement is NOT an emergency
+        // and must not send an automatic SMS or call 112.
+        if (movement >= MOTION_THRESHOLD && now - lastMotion >= 2_500L) {
             lastMotion = now
-            getSharedPreferences("ahads", MODE_PRIVATE).edit().putLong("last_motion_signal", now).putString("last_motion_label", if (magnitude > 25f) "अचानक तेज हलचल" else "कम accelerometer magnitude").apply()
+            val label = if (movement >= 6f) "तेज/झटकेदार हलचल पहचानी गई"
+                        else "मोबाइल की हलचल पहचानी गई"
+            getSharedPreferences("ahads", MODE_PRIVATE).edit()
+                .putLong("last_motion_signal", now)
+                .putString("last_motion_label", label)
+                .putFloat("last_motion_magnitude", movement)
+                .apply()
         }
     }
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
