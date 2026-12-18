@@ -60,8 +60,8 @@ object EmergencyDispatcher {
     private fun dispatch(context: Context, reason: String, location: Location?, isFresh: Boolean = false): String {
         val prefs = context.getSharedPreferences("ahads", Context.MODE_PRIVATE)
         val numbers = (prefs.getString("contact", "") ?: "")
-            .split(',', ';', '\\n', ' ')
-            .map { it.trim() }.filter { it.matches(Regex("^\\\\+?[0-9]{10,15}$")) }.distinct()
+            .split(',', ';', '\n', ' ')
+            .map { it.trim() }.filter { it.matches(Regex("""^\\+?[0-9]{10,15}$""")) }.distinct()
         if (numbers.isEmpty()) return "कोई वैध Emergency Contact नंबर सेव नहीं है"
         val map = if (location != null) {
             val captured = java.text.SimpleDateFormat("dd-MM-yyyy HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(location.time))
@@ -69,7 +69,7 @@ object EmergencyDispatcher {
             "$label: https://maps.google.com/?q=${location.latitude},${location.longitude} | समय: $captured | सटीकता लगभग: ${location.accuracy.toInt()} मीटर"
         } else "लोकेशन उपलब्ध नहीं; संदेश में लोकेशन शामिल नहीं है।"
         val now = java.text.SimpleDateFormat("dd-MM-yyyy HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
-        val message = "AHADS 6.33 EMERGENCY ALERT\\nकारण: $reason\\nसमय: $now\\n$map\\nकृपया तुरंत संपर्क करें।"
+        val message = "AHADS 6.33 EMERGENCY ALERT\nकारण: $reason\nसमय: $now\n$map\nकृपया तुरंत संपर्क करें।"
         return try {
             val uri = Uri.parse("smsto:${numbers.joinToString(";")}")
             context.startActivity(Intent(Intent.ACTION_SENDTO, uri).putExtra("sms_body", message).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
