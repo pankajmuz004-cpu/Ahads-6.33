@@ -41,6 +41,7 @@ class MainActivity : Activity() {
         root.addView(mins)
         root.addView(Button(this).apply { text = "सेटिंग सेव करें"; setOnClickListener { prefs.edit().putString("contact", contact.text.toString().trim()).apply(); toast("सेटिंग सेव हुई") } })
         root.addView(Button(this).apply { text = "AUTO SENSOR ACTIVATE"; setOnClickListener { saveAndStart() } })
+        root.addView(Button(this).apply { text = "मैं सुरक्षित हूँ • Check-in रीसेट"; setOnClickListener { confirmSafeCheckIn() } })
         root.addView(Button(this).apply { text = "आपातकालीन घटना इतिहास देखें"; setOnClickListener { startActivity(Intent(this@MainActivity, HistoryActivity::class.java)) } })
         root.addView(Button(this).apply { text = "सुरक्षा अलर्ट टेस्ट"; setOnClickListener { startActivity(Intent(this@MainActivity, AlertActivity::class.java)) } })
         root.addView(Button(this).apply { text = "112 डायलर खोलें"; setOnClickListener { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) } })
@@ -74,6 +75,23 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 22); return }
         try { val i = Intent(this, SensorMonitorService::class.java).putExtra("minutes", m); if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i); status.text = "स्थिति: AUTO SENSOR सक्रिय"; toast("मॉनिटरिंग शुरू हुई; ऊपर Countdown देखें") }
         catch (e: Exception) { toast("शुरू नहीं हो सका: ${e.message}") }
+    }
+    private fun confirmSafeCheckIn() {
+        val p = getSharedPreferences("ahads", MODE_PRIVATE)
+        if (!p.getBoolean("auto_monitor_enabled", false)) {
+            toast("पहले AUTO SENSOR ACTIVATE करें")
+            return
+        }
+        val minutes = p.getInt("checkin_minutes", 5).coerceAtLeast(5)
+        try {
+            val i = Intent(this, SensorMonitorService::class.java)
+                .putExtra("minutes", minutes)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+            toast("आप सुरक्षित हैं — अगला Check-in समय रीसेट हुआ")
+            updateCountdown()
+        } catch (e: Exception) {
+            toast("Check-in रीसेट नहीं हो सका: ${e.message}")
+        }
     }
     private fun requestRuntimePermissions() {
         val needed = mutableListOf<String>()
