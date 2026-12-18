@@ -13,12 +13,14 @@ class SensorMonitorService : Service(), SensorEventListener {
     companion object {
         const val ACTION_START_ALERT = "com.ahads.safety.START_ALERT"
         const val ACTION_STOP_ALERT = "com.ahads.safety.STOP_ALERT"
-        private const val MOTION_THRESHOLD = 0.9f // m/s² after gravity removal
+        private const val MOTION_THRESHOLD = 1.8f // m/s² after gravity removal; ignore small sensor noise
     }
     private lateinit var sensorManager: SensorManager
     private var lastAlert = 0L
     private var lastMotion = 0L
     private var lastMotionAlert = 0L
+    private var motionCandidateCount = 0
+    private var motionCandidateStart = 0L
     private var gravityX = 0f
     private var gravityY = 0f
     private var gravityZ = 0f
@@ -104,10 +106,23 @@ class SensorMonitorService : Service(), SensorEventListener {
         val movement = sqrt(linearX * linearX + linearY * linearY + linearZ * linearZ)
         val now = System.currentTimeMillis()
 
-        // Log movement locally for the UI/history. Normal movement is NOT an emergency
-        // and must not send an automatic SMS or call 112.
-        if (movement >= MOTION_THRESHOLD && now - lastMotion >= 2_500L) {
+        // Require repeated readings to reject sensor noise. Timer expiry is separate.
+        if (movement >= MOTION_THRESHOLD) {
+            if (motionCandidateStart == 0L || now - motionCandidateStart > 900L) {
+                motionCandidateStart = now
+                motionCandidateCount = 1
+            } else {
+                motionCandidateCount++
+            }
+        } else if (now - motionCandidateStart > 900L) {
+            motionCandidateStart = 0L
+            motionCandidateCount = 0
+        }
+        // Normal movement is not an emergency and never sends an automatic SMS.
+        if (motionCandidateCount >= 3 && now - lastMotion >= 5_000L) {
             lastMotion = now
+            motionCandidateStart = 0L
+            motionCandidateCount = 0
             val label = if (movement >= 6f) "तेज/झटकेदार हलचल पहचानी गई"
                         else "मोबाइल की हलचल पहचानी गई"
             getSharedPreferences("ahads", MODE_PRIVATE).edit()
@@ -133,7 +148,7 @@ class SensorMonitorService : Service(), SensorEventListener {
         )
         val notification = NotificationCompat.Builder(this, "ahads_motion")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("AHADS 6.33 • Movement Alert")
+            .setContentTitle("AHADS 6.33 • हलचल की सूचना")
             .setContentText("$label। यदि आप सुरक्षित हैं, Check-in जारी रखें।")
             .setStyle(NotificationCompat.BigTextStyle().bigText(
                 "$label। यह केवल हलचल की सूचना है, खतरे का प्रमाण नहीं। Emergency Contacts को कोई संदेश नहीं भेजा गया।"
@@ -167,7 +182,10 @@ class SensorMonitorService : Service(), SensorEventListener {
     private fun issueCheckInReminder() {
         val now = System.currentTimeMillis()
         val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
+        val deadline = prefs.getLong("checkin_deadline", 0L)
+        if (deadline > 0L && prefs.getLong("last_checkin_reminder_deadline", 0L) == deadline) return
         prefs.edit().putLong("last_checkin_expired", now)
+            .putLong("last_checkin_reminder_deadline", deadline)
             .putString("last_checkin_status", "Awaiting user confirmation").apply()
         val intent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
