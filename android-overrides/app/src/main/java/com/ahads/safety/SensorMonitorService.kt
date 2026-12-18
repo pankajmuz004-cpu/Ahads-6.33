@@ -1,8 +1,6 @@
 package com.ahads.safety
 
 import android.app.*
-import android.bluetooth.BluetoothAdapter
-import android.bluetooth.le.*
 import android.content.*
 import android.hardware.*
 import android.media.Ringtone
@@ -26,8 +24,6 @@ class SensorMonitorService : Service(), SensorEventListener {
     private var gravityInitialized = false
     private var checkInMs = 5 * 60 * 1000L
     private val handler = Handler(Looper.getMainLooper())
-    private var scanner: BluetoothLeScanner? = null
-    private var scanCallback: ScanCallback? = null
     private var vibrator: Vibrator? = null
     private var siren: Ringtone? = null
     private var alertActive = false
@@ -48,7 +44,6 @@ class SensorMonitorService : Service(), SensorEventListener {
         } else {
             getSharedPreferences("ahads", MODE_PRIVATE).edit().putBoolean("accelerometer_available", false).apply()
         }
-        startBleScan()
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -112,21 +107,6 @@ class SensorMonitorService : Service(), SensorEventListener {
         }
     }
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-    private fun startBleScan() {
-        try {
-            val adapter = BluetoothAdapter.getDefaultAdapter() ?: return
-            if (!adapter.isEnabled) return
-            if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
-            scanner = adapter.bluetoothLeScanner
-            scanCallback = object : ScanCallback() {
-                override fun onScanResult(callbackType: Int, result: ScanResult) {
-                    val name = try { result.device.name ?: result.scanRecord?.deviceName ?: "" } catch (_: SecurityException) { "" }
-                    if (name.startsWith("AHADS-SOS", ignoreCase = true)) issueAlert("पास में AHADS-SOS बीकन संकेत मिला। कृपया आसपास की स्थिति जाँचें।")
-                }
-            }
-            scanner?.startScan(scanCallback)
-        } catch (_: Exception) { }
-    }
     private fun issueOneMinuteWarning() {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(35, NotificationCompat.Builder(this, "ahads_alerts")
@@ -207,7 +187,6 @@ class SensorMonitorService : Service(), SensorEventListener {
         stopAlert()
         handler.removeCallbacksAndMessages(null)
         sensorManager.unregisterListener(this)
-        try { scanCallback?.let { scanner?.stopScan(it) } } catch (_: Exception) { }
         super.onDestroy()
     }
 }
