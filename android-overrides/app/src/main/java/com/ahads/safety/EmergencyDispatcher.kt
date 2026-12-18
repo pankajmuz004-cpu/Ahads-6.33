@@ -61,7 +61,7 @@ object EmergencyDispatcher {
         val prefs = context.getSharedPreferences("ahads", Context.MODE_PRIVATE)
         val numbers = (prefs.getString("contact", "") ?: "")
             .split(',', ';', '\n', ' ')
-            .map { it.trim() }.filter { it.matches(Regex("""^\\+?[0-9]{10,15}$""")) }.distinct()
+            .map { it.trim() }.filter { it.matches(Regex("""^\+?[0-9]{10,15}$""")) }.distinct()
         if (numbers.isEmpty()) return "कोई वैध Emergency Contact नंबर सेव नहीं है"
         val map = if (location != null) {
             val captured = java.text.SimpleDateFormat("dd-MM-yyyy HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(location.time))
