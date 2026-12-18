@@ -18,6 +18,7 @@ class SensorMonitorService : Service(), SensorEventListener {
     private lateinit var sensorManager: SensorManager
     private var lastAlert = 0L
     private var lastMotion = 0L
+    private var lastMotionAlert = 0L
     private var gravityX = 0f
     private var gravityY = 0f
     private var gravityZ = 0f
@@ -114,9 +115,44 @@ class SensorMonitorService : Service(), SensorEventListener {
                 .putString("last_motion_label", label)
                 .putFloat("last_motion_magnitude", movement)
                 .apply()
+
+            // Local-only movement alert. It never contacts emergency numbers.
+            if (now - lastMotionAlert >= 30_000L) {
+                lastMotionAlert = now
+                showMotionAlert(label)
+            }
         }
     }
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    private fun showMotionAlert(label: String) {
+        val intent = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val pending = PendingIntent.getActivity(
+            this, 36, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, "ahads_motion")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("AHADS 6.33 • Movement Alert")
+            .setContentText("$label। यदि आप सुरक्षित हैं, Check-in जारी रखें।")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(
+                "$label। यह केवल हलचल की सूचना है, खतरे का प्रमाण नहीं। Emergency Contacts को कोई संदेश नहीं भेजा गया।"
+            ))
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(36, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                vibrator?.vibrate(VibrationEffect.createOneShot(450, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator?.vibrate(450)
+            }
+        } catch (_: Exception) { }
+    }
+
     private fun issueOneMinuteWarning() {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(35, NotificationCompat.Builder(this, "ahads_alerts")
@@ -191,6 +227,10 @@ class SensorMonitorService : Service(), SensorEventListener {
             val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(NotificationChannel("ahads_service", "AHADS monitoring", NotificationManager.IMPORTANCE_LOW))
             nm.createNotificationChannel(NotificationChannel("ahads_alerts", "AHADS safety alerts", NotificationManager.IMPORTANCE_HIGH))
+            val motionChannel = NotificationChannel("ahads_motion", "AHADS movement alerts", NotificationManager.IMPORTANCE_HIGH)
+            motionChannel.enableVibration(true)
+            motionChannel.vibrationPattern = longArrayOf(0, 450, 150, 250)
+            nm.createNotificationChannel(motionChannel)
         }
     }
     override fun onDestroy() {
