@@ -60,7 +60,7 @@ object EmergencyDispatcher {
     private fun dispatch(context: Context, reason: String, location: Location?, isFresh: Boolean = false): String {
         val prefs = context.getSharedPreferences("ahads", Context.MODE_PRIVATE)
         val numbers = (prefs.getString("contact", "") ?: "")
-            .split(',', ';', '\n', ' ')
+            .split(Regex("""[,;\s]+"""))
             .map { it.trim() }.filter { it.matches(Regex("""^\+?[0-9]{10,15}$""")) }.distinct()
         if (numbers.isEmpty()) return "कोई वैध Emergency Contact नंबर सेव नहीं है"
         val map = if (location != null) {
