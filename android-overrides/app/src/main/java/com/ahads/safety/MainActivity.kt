@@ -33,7 +33,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply { text = "बाकी Check-in समय"; textSize = 16f; gravity = Gravity.CENTER; setPadding(0,10,0,0) })
         countdown = TextView(this).apply { text = "--:--"; textSize = 42f; gravity = Gravity.CENTER; setTextColor(0xFF0D47A1.toInt()); setPadding(0,4,0,16) }
         root.addView(countdown)
-        motionStatus = TextView(this).apply { text = "अंतिम हलचल संकेत: अभी कोई संकेत दर्ज नहीं"; textSize = 14f; gravity = Gravity.CENTER; setPadding(8, 4, 8, 12) }
+        motionStatus = TextView(this).apply { text = "अंतिम दर्ज हलचल: अभी कोई संकेत दर्ज नहीं"; textSize = 14f; gravity = Gravity.CENTER; setPadding(8, 4, 8, 12) }
         root.addView(motionStatus)
         contact = EditText(this).apply { hint = "Emergency नंबर (कॉमा से अलग करें)"; inputType = 3; setText(prefs.getString("contact", "") ?: "") }
         root.addView(contact)
@@ -58,13 +58,13 @@ class MainActivity : Activity() {
         val p = getSharedPreferences("ahads", MODE_PRIVATE)
         val motionTime = p.getLong("last_motion_signal", 0L)
         val motionLabel = p.getString("last_motion_label", "") ?: ""
-        motionStatus.text = if (motionTime > 0L) "अंतिम हलचल संकेत: $motionLabel (${java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date(motionTime))})" else "अंतिम हलचल संकेत: अभी कोई संकेत दर्ज नहीं"
+        motionStatus.text = if (motionTime > 0L) "अंतिम दर्ज हलचल: $motionLabel (${java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date(motionTime))})" else "अंतिम हलचल संकेत: अभी कोई संकेत दर्ज नहीं"
         if (!p.getBoolean("auto_monitor_enabled", false)) { countdown.text = "--:--"; status.text = "स्थिति: बंद"; return }
         val deadline = p.getLong("checkin_deadline", 0L)
         if (deadline <= 0L) { countdown.text = "--:--"; status.text = "स्थिति: मॉनिटरिंग चालू"; return }
         val remaining = ((deadline - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
         countdown.text = String.format(Locale.US, "%02d:%02d", remaining / 60, remaining % 60)
-        status.text = if (remaining > 0) "स्थिति: AUTO SENSOR सक्रिय" else "स्थिति: Check-in समय पूरा — अलर्ट"
+        status.text = if (remaining > 0) "स्थिति: AUTO SENSOR सक्रिय" else "स्थिति: Check-in समय पूरा — पुष्टि बाकी (यह हलचल या Emergency नहीं है)"
         countdown.setTextColor(if (remaining <= 60) 0xFFB71C1C.toInt() else 0xFF0D47A1.toInt())
     }
     private fun saveAndStart() {
