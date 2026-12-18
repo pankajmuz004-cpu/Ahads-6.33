@@ -140,7 +140,13 @@ class SensorMonitorService : Service(), SensorEventListener {
         val now = System.currentTimeMillis()
         if (now - lastAlert < 20_000L) return
         lastAlert = now
-        EmergencyDispatcher.send(this, message)
+        // A timer expiry or sensor/beacon signal must not unexpectedly open the SMS app.
+        // Contact messaging remains an explicit user action from AlertActivity.
+        getSharedPreferences("ahads", MODE_PRIVATE).edit()
+            .putLong("last_alert_time", now)
+            .putString("last_alert_reason", message)
+            .putString("dispatch_status", "Alert shown; contact message requires user action")
+            .apply()
         startAlert(message)
         val i = Intent(this, AlertActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("message", message)
         val pi = PendingIntent.getActivity(this, 34, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
