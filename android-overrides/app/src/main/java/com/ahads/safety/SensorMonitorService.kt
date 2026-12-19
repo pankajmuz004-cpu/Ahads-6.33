@@ -237,7 +237,8 @@ class SensorMonitorService : Service(), SensorEventListener {
         alertActive = true
         val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
         val old = prefs.getString("alert_history", "") ?: ""
-        prefs.edit().putString("alert_history", ("${System.currentTimeMillis()} | $message\n" + old).take(8000)).apply()
+        prefs.edit().putBoolean("alert_active", true).putString("alert_message", message)
+            .putString("alert_history", ("${System.currentTimeMillis()} | $message\\n" + old).take(8000)).apply()
         try {
             vibrator?.cancel()
             if (Build.VERSION.SDK_INT >= 26) vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 300), 0))
