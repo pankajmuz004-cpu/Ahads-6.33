@@ -22,6 +22,7 @@ class MainActivity : Activity() {
     private lateinit var countdown: TextView
     private lateinit var motionStatus: TextView
     private lateinit var contact: EditText
+    private lateinit var savedContactsView: TextView
     private lateinit var mins: EditText
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable { override fun run() { updateCountdown(); handler.postDelayed(this, 1000) } }
@@ -148,6 +149,12 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         settings.addView(contact, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
+        savedContactsView = label("", 12f, ink, false, Gravity.START).apply {
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = rounded(intArrayOf(Color.rgb(242, 248, 255), Color.WHITE), dp(10), Color.rgb(190, 205, 225), dp(1))
+        }
+        settings.addView(savedContactsView, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        refreshSavedContacts()
         settings.addView(actionButton("सेव मोबाइल नंबर देखें / चुनें", intArrayOf(Color.rgb(30, 120, 190), Color.rgb(5, 65, 130)), Color.WHITE) {
             showContactPicker()
         }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
@@ -198,9 +205,11 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
         val oldSelected = prefs.getStringSet("selected_contacts", emptySet()) ?: emptySet()
         val retained = oldSelected.intersect(numbers.toSet())
+        val selected = if (retained.isNotEmpty()) retained else numbers.toSet()
         prefs.edit().putString("contact", canonical)
-            .putStringSet("selected_contacts", if (retained.isNotEmpty()) retained else emptySet())
+            .putStringSet("selected_contacts", selected)
             .apply()
+        refreshSavedContacts()
         if (showMessage) {
             if (numbers.isEmpty()) toast("Emergency नंबर अभी नहीं जोड़ा गया।")
             else toast("\${numbers.size} Emergency नंबर सेव हुए।")
@@ -245,6 +254,20 @@ class MainActivity : Activity() {
             .setNegativeButton("रद्द करें", null)
             .show()
     }
+    private fun refreshSavedContacts() {
+        if (!::savedContactsView.isInitialized) return
+        val p = getSharedPreferences("ahads", MODE_PRIVATE)
+        val all = parseEmergencyNumbers(p.getString("contact", "") ?: "")
+        val selected = p.getStringSet("selected_contacts", emptySet()) ?: emptySet()
+        savedContactsView.text = if (all.isEmpty()) {
+            "सेव Emergency नंबर: अभी कोई नंबर सेव नहीं है"
+        } else {
+            "सेव Emergency नंबर (चुने गए ✓):\n" + all.joinToString("\n") { n ->
+                if (n in selected) "✓  $n" else "○  $n (Emergency के लिए चयनित नहीं)"
+            }
+        }
+    }
+
     private fun requestHelp() {
         if (!isLocationEnabled()) {
             toast("Location बंद है। मदद संदेश में लोकेशन जोड़ने के लिए Location चालू करें।")
