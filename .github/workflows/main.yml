@@ -86,7 +86,7 @@ jobs:
             cp -R "$GITHUB_WORKSPACE/android-overrides/app/." "$PROJECT_DIR/app/"
           fi
           MAIN_ACTIVITY="$PROJECT_DIR/app/src/main/java/com/ahads/safety/MainActivity.kt"
-          if [ ! -f "$MAIN_ACTIVITY" ] || ! grep -qF "बाकी Check-in समय" "$MAIN_ACTIVITY"; then
+          if [ ! -f "$MAIN_ACTIVITY" ] || ! grep -qF "SAFETY CHECK-IN TIMER" "$MAIN_ACTIVITY"; then
             echo "::error::Countdown-enabled MainActivity is missing after applying overrides."
             exit 1
           fi
