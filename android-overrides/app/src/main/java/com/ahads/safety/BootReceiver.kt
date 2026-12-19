@@ -24,6 +24,7 @@ class BootReceiver : BroadcastReceiver() {
         val serviceIntent = Intent(context, SensorMonitorService::class.java)
             .putExtra("minutes", minutes)
             .putExtra("resume_existing", true)
+            .putExtra("continuous_protection", prefs.getBoolean("continuous_protection", false))
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
