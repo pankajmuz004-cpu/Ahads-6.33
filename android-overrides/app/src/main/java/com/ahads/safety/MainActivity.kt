@@ -27,6 +27,7 @@ class MainActivity : Activity() {
     private lateinit var savedContactsView: TextView
     private lateinit var contactNameInput: EditText
     private lateinit var contactNumberInput: EditText
+    private lateinit var ownerMobileInput: EditText
     private lateinit var contactListContainer: LinearLayout
     private lateinit var mins: EditText
     private val handler = Handler(Looper.getMainLooper())
@@ -145,6 +146,20 @@ class MainActivity : Activity() {
             background = rounded(intArrayOf(Color.WHITE, Color.rgb(225, 237, 255)), dp(20), Color.rgb(125, 180, 255), dp(1))
         }
         settings.addView(label("आपकी सेटिंग", 17f, ink, true, Gravity.START))
+        settings.addView(label("आपका मोबाइल नंबर (SOS संदेश में)", 13f, ink, true, Gravity.START))
+        ownerMobileInput = EditText(this).apply {
+            hint = "अपना मोबाइल नंबर (+91 सहित)"
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            textSize = 14f; setTextColor(ink); setHintTextColor(Color.GRAY)
+            setSingleLine(true)
+            setText(prefs.getString("owner_mobile", "") ?: "")
+            background = rounded(intArrayOf(Color.WHITE, Color.WHITE), dp(12), Color.rgb(190, 205, 225), dp(1))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        settings.addView(ownerMobileInput, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(7) })
+        settings.addView(actionButton("अपना मोबाइल नंबर सेव करें", intArrayOf(Color.rgb(30, 120, 190), Color.rgb(5, 65, 130)), Color.WHITE) {
+            saveOwnerMobile()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
         // Backward-compatible storage field: existing comma-separated contacts remain intact.
         contact = EditText(this).apply {
             visibility = View.GONE
@@ -211,6 +226,18 @@ class MainActivity : Activity() {
 
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
         requestRuntimePermissions()
+    }
+
+    private fun saveOwnerMobile() {
+        val number = ownerMobileInput.text.toString().trim().replace(Regex("[^+0-9]"), "")
+        val digits = number.filter { it.isDigit() }
+        if (digits.length !in 10..15) {
+            toast("कृपया अपना सही मोबाइल नंबर लिखें (10 से 15 अंक)।")
+            ownerMobileInput.requestFocus()
+            return
+        }
+        getSharedPreferences("ahads", MODE_PRIVATE).edit().putString("owner_mobile", number).apply()
+        toast("आपका मोबाइल नंबर सेव हो गया।")
     }
 
     private fun pickPhoneContact() {
