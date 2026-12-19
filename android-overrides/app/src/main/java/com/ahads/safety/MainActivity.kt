@@ -123,7 +123,7 @@ class MainActivity : Activity() {
         space(root, 8)
         val grid1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         grid1.addView(featureTile("📍", "GPS Location", "मेरी लोकेशन") { openLocationSettings() }, LinearLayout.LayoutParams(0, dp(100), 1f).apply { rightMargin = dp(5) })
-        grid1.addView(featureTile("👥", "Emergency Contacts", "संपर्क सूची") { contact.requestFocus(); toast("नीचे Emergency Contacts में नंबर सेव करें") }, LinearLayout.LayoutParams(0, dp(100), 1f).apply { leftMargin = dp(5) })
+        grid1.addView(featureTile("👥", "Emergency Contacts", "संपर्क सूची") { showContactPicker() }, LinearLayout.LayoutParams(0, dp(100), 1f).apply { leftMargin = dp(5) })
         root.addView(grid1)
         space(root, 8)
         val grid2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -273,39 +273,46 @@ class MainActivity : Activity() {
 
     private fun showContactPicker() {
         val p = getSharedPreferences("ahads", MODE_PRIVATE)
-        val rawEntries = contact.text.toString().split(Regex("""[,;\n]+"""))
-            .map { it.trim() }.filter { it.isNotEmpty() }
-        val numbers = parseEmergencyNumbers(contact.text.toString())
+        // Read the one persisted contact list, not only the editable field.
+        var numbers = parseEmergencyNumbers(p.getString("contact", "") ?: "")
         if (numbers.isEmpty()) {
-            toast("कृपया 10 से 15 अंकों का सही मोबाइल नंबर लिखें। कई नंबर comma से अलग करें।")
+            numbers = parseEmergencyNumbers(contact.text.toString())
+            if (numbers.isNotEmpty()) p.edit().putString("contact", numbers.joinToString(", ")).apply()
+        }
+        if (numbers.isEmpty()) {
+            toast("अभी कोई Emergency नंबर सेव नहीं है। पहले Settings में नंबर लिखकर सेव करें।")
             contact.requestFocus()
             return
         }
-        if (numbers.size < rawEntries.size) toast("कुछ गलत नंबर हटाए गए; सही नंबर ही सूची में रहेंगे।")
         val canonical = numbers.joinToString(", ")
-        contact.setText(canonical)
         val oldSelected = p.getStringSet("selected_contacts", emptySet()) ?: emptySet()
         val hasPreviousSelection = oldSelected.any { it in numbers }
         val checked = BooleanArray(numbers.size) { i -> !hasPreviousSelection || numbers[i] in oldSelected }
+        val displayItems = numbers.map { number ->
+            val person = p.getString("contact_name_" + number, "")?.takeIf { it.isNotBlank() }
+            if (person == null) number else "$person — $number"
+        }.toTypedArray()
         android.app.AlertDialog.Builder(this)
-            .setTitle("Emergency नंबर चुनें")
-            .setMultiChoiceItems(numbers.toTypedArray(), checked) { _, which, isChecked -> checked[which] = isChecked }
+            .setTitle("Emergency Contacts — नंबर चुनें")
+            .setMultiChoiceItems(displayItems, checked) { _, which, isChecked -> checked[which] = isChecked }
             .setPositiveButton("चयन सेव करें") { _, _ ->
                 val selected = numbers.filterIndexed { i, _ -> checked[i] }.toSet()
                 if (selected.isEmpty()) {
-                    toast("कम-से-कम एक नंबर चुनें")
+                    toast("कम-से-कम एक Emergency नंबर चुनें")
                 } else {
-                    p.edit().putString("contact", canonical)
-                        .putStringSet("selected_contacts", selected).apply()
-                    toast("\${numbers.size} नंबर सेव हुए; \${selected.size} Emergency के लिए चुने गए")
+                    p.edit().putString("contact", canonical).putStringSet("selected_contacts", selected).apply()
+                    contact.setText(canonical)
+                    refreshSavedContacts()
+                    toast("${selected.size} Emergency संपर्क चुने और सेव हुए")
                 }
             }
             .setNeutralButton("सभी चुनें") { _, _ ->
-                p.edit().putString("contact", canonical)
-                    .putStringSet("selected_contacts", numbers.toSet()).apply()
-                toast("सभी \${numbers.size} नंबर सेव और चुने गए")
+                p.edit().putString("contact", canonical).putStringSet("selected_contacts", numbers.toSet()).apply()
+                contact.setText(canonical)
+                refreshSavedContacts()
+                toast("सभी ${numbers.size} Emergency नंबर चुने और सेव हुए")
             }
-            .setNegativeButton("रद्द करें", null)
+            .setNegativeButton("बंद करें", null)
             .show()
     }
     private fun refreshSavedContacts() {
