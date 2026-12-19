@@ -25,6 +25,9 @@ class MainActivity : Activity() {
     private lateinit var motionStatus: TextView
     private lateinit var contact: EditText
     private lateinit var savedContactsView: TextView
+    private lateinit var contactNameInput: EditText
+    private lateinit var contactNumberInput: EditText
+    private lateinit var contactListContainer: LinearLayout
     private lateinit var mins: EditText
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable { override fun run() { updateCountdown(); handler.postDelayed(this, 1000) } }
@@ -142,24 +145,45 @@ class MainActivity : Activity() {
             background = rounded(intArrayOf(Color.WHITE, Color.rgb(225, 237, 255)), dp(20), Color.rgb(125, 180, 255), dp(1))
         }
         settings.addView(label("आपकी सेटिंग", 17f, ink, true, Gravity.START))
+        // Backward-compatible storage field: existing comma-separated contacts remain intact.
         contact = EditText(this).apply {
-            hint = "Emergency नंबर (कॉमा से अलग करें)"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            visibility = View.GONE
             setText(prefs.getString("contact", "") ?: "")
+        }
+        settings.addView(contact)
+
+        contactNameInput = EditText(this).apply {
+            hint = "संपर्क का नाम"
             textSize = 14f; setTextColor(ink); setHintTextColor(Color.GRAY)
+            singleLine = true
             background = rounded(intArrayOf(Color.WHITE, Color.WHITE), dp(12), Color.rgb(190, 205, 225), dp(1))
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        settings.addView(contact, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
-        savedContactsView = label("", 12f, ink, false, Gravity.START).apply {
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = rounded(intArrayOf(Color.rgb(242, 248, 255), Color.WHITE), dp(10), Color.rgb(190, 205, 225), dp(1))
+        settings.addView(contactNameInput, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
+        contactNumberInput = EditText(this).apply {
+            hint = "मोबाइल नंबर (+91 सहित)"
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            textSize = 14f; setTextColor(ink); setHintTextColor(Color.GRAY)
+            singleLine = true
+            background = rounded(intArrayOf(Color.WHITE, Color.WHITE), dp(12), Color.rgb(190, 205, 225), dp(1))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        settings.addView(savedContactsView, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        settings.addView(contactNumberInput, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(7) })
+        settings.addView(actionButton("＋ संपर्क नाम और नंबर सेव करें", intArrayOf(Color.rgb(20, 145, 105), Color.rgb(5, 95, 75)), Color.WHITE) {
+            addManualEmergencyContact()
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+
+        savedContactsView = label("सेव Emergency संपर्क", 13f, ink, true, Gravity.START)
+        settings.addView(savedContactsView, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        contactListContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        settings.addView(contactListContainer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         refreshSavedContacts()
-        settings.addView(actionButton("सेव मोबाइल नंबर देखें / चुनें", intArrayOf(Color.rgb(30, 120, 190), Color.rgb(5, 65, 130)), Color.WHITE) {
+        settings.addView(actionButton("Emergency संपर्क चुनें / सभी देखें", intArrayOf(Color.rgb(30, 120, 190), Color.rgb(5, 65, 130)), Color.WHITE) {
             showContactPicker()
-        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         settings.addView(actionButton("फोन की संपर्क सूची से Emergency Contact जोड़ें", intArrayOf(Color.rgb(20, 145, 105), Color.rgb(5, 95, 75)), Color.WHITE) {
             pickPhoneContact()
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
@@ -326,19 +350,96 @@ class MainActivity : Activity() {
             .setNegativeButton("बंद करें", null)
             .show()
     }
+    private fun addManualEmergencyContact() {
+        val name = contactNameInput.text.toString().trim()
+        val raw = contactNumberInput.text.toString().trim()
+        val number = raw.replace(Regex("[^+0-9]"), "")
+        if (name.isBlank()) { toast("कृपया संपर्क का नाम लिखें।"); contactNameInput.requestFocus(); return }
+        if (!number.matches(Regex("^\\+?[0-9]{10,15}$"))) {
+            toast("मान्य मोबाइल नंबर लिखें (10 से 15 अंक)।"); contactNumberInput.requestFocus(); return
+        }
+        val p = getSharedPreferences("ahads", MODE_PRIVATE)
+        val all = (parseEmergencyNumbers(contact.text.toString()) + number).distinct()
+        contact.setText(all.joinToString(", "))
+        p.edit().putString("contact_name_" + number, name).apply()
+        if (!saveEmergencyContacts(showMessage = false)) return
+        val selected = (p.getStringSet("selected_contacts", emptySet()) ?: emptySet()).toMutableSet()
+        selected.add(number)
+        p.edit().putStringSet("selected_contacts", selected).apply()
+        contactNameInput.text.clear()
+        contactNumberInput.text.clear()
+        refreshSavedContacts()
+        toast("$name का Emergency संपर्क सेव हो गया।")
+    }
+
+    private fun editEmergencyContact(number: String) {
+        val p = getSharedPreferences("ahads", MODE_PRIVATE)
+        val nameInput = EditText(this).apply {
+            setText(p.getString("contact_name_" + number, "") ?: "")
+            hint = "संपर्क का नाम"
+            setSingleLine(true)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("संपर्क का नाम बदलें")
+            .setMessage(number)
+            .setView(nameInput)
+            .setPositiveButton("सेव करें") { _, _ ->
+                val name = nameInput.text.toString().trim()
+                if (name.isBlank()) toast("नाम खाली नहीं हो सकता।")
+                else { p.edit().putString("contact_name_" + number, name).apply(); refreshSavedContacts() }
+            }
+            .setNegativeButton("रद्द करें", null)
+            .show()
+    }
+
+    private fun deleteEmergencyContact(number: String) {
+        val p = getSharedPreferences("ahads", MODE_PRIVATE)
+        val name = p.getString("contact_name_" + number, number) ?: number
+        android.app.AlertDialog.Builder(this)
+            .setTitle("संपर्क हटाएँ?")
+            .setMessage("$name — $number")
+            .setPositiveButton("हटाएँ") { _, _ ->
+                val remaining = parseEmergencyNumbers(contact.text.toString()).filter { it != number }
+                val selected = (p.getStringSet("selected_contacts", emptySet()) ?: emptySet()).filter { it != number }.toSet()
+                p.edit().putString("contact", remaining.joinToString(", "))
+                    .putStringSet("selected_contacts", selected)
+                    .remove("contact_name_" + number).apply()
+                contact.setText(remaining.joinToString(", "))
+                refreshSavedContacts()
+                toast("Emergency संपर्क हटा दिया गया।")
+            }
+            .setNegativeButton("रद्द करें", null)
+            .show()
+    }
+
     private fun refreshSavedContacts() {
-        if (!::savedContactsView.isInitialized) return
+        if (!::contactListContainer.isInitialized) return
         val p = getSharedPreferences("ahads", MODE_PRIVATE)
         val all = parseEmergencyNumbers(p.getString("contact", "") ?: "")
         val selected = p.getStringSet("selected_contacts", emptySet()) ?: emptySet()
-        savedContactsView.text = if (all.isEmpty()) {
-            "सेव Emergency नंबर: अभी कोई नंबर सेव नहीं है"
-        } else {
-            "सेव Emergency संपर्क (नाम और नंबर):\n" + all.joinToString("\n") { n ->
-                val person = p.getString("contact_name_" + n, "")?.takeIf { it.isNotBlank() }
-                val display = if (person == null) n else "$person — $n"
-                if (n in selected) "✓  $display" else "○  $display (Emergency के लिए चयनित नहीं)"
+        contactListContainer.removeAllViews()
+        if (all.isEmpty()) {
+            contactListContainer.addView(label("अभी कोई Emergency संपर्क सेव नहीं है। ऊपर नाम और नंबर लिखकर सेव करें।", 12f, ink, false, Gravity.START))
+            return
+        }
+        all.forEach { number ->
+            val person = p.getString("contact_name_" + number, "")?.takeIf { it.isNotBlank() } ?: "नाम नहीं दिया"
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = rounded(intArrayOf(Color.rgb(242, 248, 255), Color.WHITE), dp(12), Color.rgb(190, 205, 225), dp(1))
             }
+            card.addView(label((if (number in selected) "✓ " else "○ ") + person, 14f, ink, true, Gravity.START))
+            card.addView(label(number, 13f, ink, false, Gravity.START))
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            actions.addView(actionButton("नाम बदलें", intArrayOf(Color.rgb(30, 120, 190), Color.rgb(5, 65, 130)), Color.WHITE) {
+                editEmergencyContact(number)
+            }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(5) })
+            actions.addView(actionButton("हटाएँ", intArrayOf(Color.rgb(190, 35, 35), Color.rgb(125, 0, 0)), Color.WHITE) {
+                deleteEmergencyContact(number)
+            }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { leftMargin = dp(5) })
+            card.addView(actions)
+            contactListContainer.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
         }
     }
 
