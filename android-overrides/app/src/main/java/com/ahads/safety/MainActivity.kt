@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.provider.ContactsContract
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -18,6 +19,7 @@ import android.widget.*
 import java.util.Locale
 
 class MainActivity : Activity() {
+    companion object { private const val REQUEST_PICK_CONTACT = 7306 }
     private lateinit var status: TextView
     private lateinit var countdown: TextView
     private lateinit var motionStatus: TextView
@@ -158,6 +160,9 @@ class MainActivity : Activity() {
         settings.addView(actionButton("सेव मोबाइल नंबर देखें / चुनें", intArrayOf(Color.rgb(30, 120, 190), Color.rgb(5, 65, 130)), Color.WHITE) {
             showContactPicker()
         }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        settings.addView(actionButton("फोन की संपर्क सूची से Emergency Contact जोड़ें", intArrayOf(Color.rgb(20, 145, 105), Color.rgb(5, 95, 75)), Color.WHITE) {
+            pickPhoneContact()
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         mins = EditText(this).apply {
             hint = "Check-in मिनट (न्यूनतम 5)"
             inputType = 2
@@ -182,6 +187,55 @@ class MainActivity : Activity() {
 
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
         requestRuntimePermissions()
+    }
+
+    private fun pickPhoneContact() {
+        try {
+            val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+            startActivityForResult(intent, REQUEST_PICK_CONTACT)
+        } catch (_: Exception) {
+            toast("फोन की Contacts ऐप उपलब्ध नहीं है। नंबर हाथ से लिखकर सेव करें।")
+        }
+    }
+
+    @Deprecated("Deprecated by Android; retained for compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_PICK_CONTACT || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        var displayName = ""
+        var rawNumber = ""
+        try {
+            contentResolver.query(
+                uri,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
+                null, null, null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    displayName = cursor.getString(0) ?: ""
+                    rawNumber = cursor.getString(1) ?: ""
+                }
+            }
+        } catch (e: Exception) {
+            toast("चुने गए संपर्क का नंबर पढ़ा नहीं जा सका: " + e.message)
+            return
+        }
+        val number = rawNumber.trim().replace(Regex("[^+0-9]"), "")
+        if (!number.matches(Regex("^\\+?[0-9]{10,15}$"))) {
+            toast("इस संपर्क में मान्य 10 से 15 अंकों का मोबाइल नंबर नहीं मिला।")
+            return
+        }
+        val existing = parseEmergencyNumbers(contact.text.toString())
+        val merged = (existing + number).distinct()
+        contact.setText(merged.joinToString(", "))
+        val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
+        prefs.edit().putString("contact_name_" + number, displayName.ifBlank { "Emergency Contact" }).apply()
+        if (!saveEmergencyContacts(showMessage = false)) return
+        val selected = (prefs.getStringSet("selected_contacts", emptySet()) ?: emptySet()).toMutableSet()
+        selected.add(number)
+        prefs.edit().putStringSet("selected_contacts", selected).apply()
+        refreshSavedContacts()
+        toast(displayName.ifBlank { "Emergency Contact" } + " का नंबर संपर्क सूची से जोड़ दिया गया।")
     }
 
     private fun parseEmergencyNumbers(raw: String): List<String> {
@@ -262,8 +316,10 @@ class MainActivity : Activity() {
         savedContactsView.text = if (all.isEmpty()) {
             "सेव Emergency नंबर: अभी कोई नंबर सेव नहीं है"
         } else {
-            "सेव Emergency नंबर (चुने गए ✓):\n" + all.joinToString("\n") { n ->
-                if (n in selected) "✓  $n" else "○  $n (Emergency के लिए चयनित नहीं)"
+            "सेव Emergency संपर्क (नाम और नंबर):\n" + all.joinToString("\n") { n ->
+                val person = p.getString("contact_name_" + n, "")?.takeIf { it.isNotBlank() }
+                val display = if (person == null) n else "$person — $n"
+                if (n in selected) "✓  $display" else "○  $display (Emergency के लिए चयनित नहीं)"
             }
         }
     }
