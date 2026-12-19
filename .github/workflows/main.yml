@@ -112,7 +112,7 @@ jobs:
           PROJECT_DIR="$(find /tmp/ahads-source -type f -name settings.gradle -print -quit | xargs dirname)"
           gradle -p "$PROJECT_DIR" assembleRelease bundleRelease
           mkdir -p "$GITHUB_WORKSPACE/ahads-release-output"
-          find "$PROJECT_DIR" -type f \\( -path '*/build/outputs/apk/release/*.apk' -o -path '*/build/outputs/bundle/release/*.aab' \\) -exec cp {} "$GITHUB_WORKSPACE/ahads-release-output/" \\;
+          find "$PROJECT_DIR" -type f \( -path '*/build/outputs/apk/release/*.apk' -o -path '*/build/outputs/bundle/release/*.aab' \) -exec cp {} "$GITHUB_WORKSPACE/ahads-release-output/" \;
           if [ -z "$(find "$GITHUB_WORKSPACE/ahads-release-output" -type f -print -quit)" ]; then
             echo "::error::Release APK/AAB outputs were not produced."
             exit 1
