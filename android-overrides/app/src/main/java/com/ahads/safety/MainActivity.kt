@@ -177,28 +177,53 @@ class MainActivity : Activity() {
         requestRuntimePermissions()
     }
 
+    private fun parseEmergencyNumbers(raw: String): List<String> {
+        return raw.split(Regex("""[,;\n]+"""))
+            .map { it.trim().replace(Regex("""[\s()-]"""), "") }
+            .filter { it.matches(Regex("""^\+?[0-9]{10,15}$""")) }
+            .distinct()
+    }
+
+    private fun saveEmergencyContacts(showMessage: Boolean = true): Boolean {
+        val raw = contact.text.toString()
+        val entries = raw.split(Regex("""[,;\n]+""")).map { it.trim() }.filter { it.isNotEmpty() }
+        val numbers = parseEmergencyNumbers(raw)
+        if (entries.isNotEmpty() && numbers.isEmpty()) {
+            toast("मोबाइल नंबर सही नहीं है। 10 से 15 अंक लिखें।")
+            contact.requestFocus()
+            return false
+        }
+        val canonical = numbers.joinToString(", ")
+        contact.setText(canonical)
+        val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
+        val oldSelected = prefs.getStringSet("selected_contacts", emptySet()) ?: emptySet()
+        val retained = oldSelected.intersect(numbers.toSet())
+        prefs.edit().putString("contact", canonical)
+            .putStringSet("selected_contacts", if (retained.isNotEmpty()) retained else emptySet())
+            .apply()
+        if (showMessage) {
+            if (numbers.isEmpty()) toast("Emergency नंबर अभी नहीं जोड़ा गया।")
+            else toast("\${numbers.size} Emergency नंबर सेव हुए।")
+        }
+        return true
+    }
+
     private fun showContactPicker() {
         val p = getSharedPreferences("ahads", MODE_PRIVATE)
         val rawEntries = contact.text.toString().split(Regex("""[,;\n]+"""))
             .map { it.trim() }.filter { it.isNotEmpty() }
-        val numbers = rawEntries.map { it.replace(Regex("""[\s()-]"""), "") }
-            .filter { it.matches(Regex("""^\+?[0-9]{10,15}$""")) }.distinct()
-
+        val numbers = parseEmergencyNumbers(contact.text.toString())
         if (numbers.isEmpty()) {
             toast("कृपया 10 से 15 अंकों का सही मोबाइल नंबर लिखें। कई नंबर comma से अलग करें।")
             contact.requestFocus()
             return
         }
-        if (numbers.size < rawEntries.size) {
-            toast("कुछ नंबर सही नहीं थे; केवल सही नंबर सेव किए जाएंगे।")
-        }
-
+        if (numbers.size < rawEntries.size) toast("कुछ गलत नंबर हटाए गए; सही नंबर ही सूची में रहेंगे।")
         val canonical = numbers.joinToString(", ")
         contact.setText(canonical)
         val oldSelected = p.getStringSet("selected_contacts", emptySet()) ?: emptySet()
-        val checked = BooleanArray(numbers.size) { i ->
-            oldSelected.isEmpty() || numbers[i] in oldSelected || numbers.none { it in oldSelected }
-        }
+        val hasPreviousSelection = oldSelected.any { it in numbers }
+        val checked = BooleanArray(numbers.size) { i -> !hasPreviousSelection || numbers[i] in oldSelected }
         android.app.AlertDialog.Builder(this)
             .setTitle("Emergency नंबर चुनें")
             .setMultiChoiceItems(numbers.toTypedArray(), checked) { _, which, isChecked -> checked[which] = isChecked }
@@ -207,24 +232,19 @@ class MainActivity : Activity() {
                 if (selected.isEmpty()) {
                     toast("कम-से-कम एक नंबर चुनें")
                 } else {
-                    p.edit()
-                        .putString("contact", canonical)
-                        .putStringSet("selected_contacts", selected)
-                        .apply()
+                    p.edit().putString("contact", canonical)
+                        .putStringSet("selected_contacts", selected).apply()
                     toast("\${numbers.size} नंबर सेव हुए; \${selected.size} Emergency के लिए चुने गए")
                 }
             }
             .setNeutralButton("सभी चुनें") { _, _ ->
-                p.edit()
-                    .putString("contact", canonical)
-                    .putStringSet("selected_contacts", numbers.toSet())
-                    .apply()
+                p.edit().putString("contact", canonical)
+                    .putStringSet("selected_contacts", numbers.toSet()).apply()
                 toast("सभी \${numbers.size} नंबर सेव और चुने गए")
             }
             .setNegativeButton("रद्द करें", null)
             .show()
     }
-
     private fun requestHelp() {
         if (!isLocationEnabled()) {
             toast("Location बंद है। मदद संदेश में लोकेशन जोड़ने के लिए Location चालू करें।")
@@ -349,8 +369,8 @@ class MainActivity : Activity() {
     }
     private fun startContinuousProtection() {
         val p = getSharedPreferences("ahads", MODE_PRIVATE)
-        p.edit().putString("contact", contact.text.toString().trim())
-            .putBoolean("auto_monitor_enabled", true)
+        if (!saveEmergencyContacts(showMessage = false)) return
+        p.edit().putBoolean("auto_monitor_enabled", true)
             .putBoolean("continuous_protection", true)
             .putLong("checkin_deadline", 0L).apply()
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -368,7 +388,7 @@ class MainActivity : Activity() {
 
     private fun saveAndStart() {
         val p = getSharedPreferences("ahads", MODE_PRIVATE)
-        p.edit().putString("contact", contact.text.toString().trim()).apply()
+        if (!saveEmergencyContacts(showMessage = false)) return
         val m = mins.text.toString().toIntOrNull() ?: 5
         if (m < 5) { toast("न्यूनतम समय 5 मिनट है"); return }
         p.edit().putInt("checkin_minutes", m).putBoolean("auto_monitor_enabled", true).putBoolean("continuous_protection", false).apply()
