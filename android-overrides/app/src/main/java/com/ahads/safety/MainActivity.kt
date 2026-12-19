@@ -4,12 +4,16 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.View
 import android.widget.*
 import java.util.Locale
 
@@ -22,37 +26,201 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable { override fun run() { updateCountdown(); handler.postDelayed(this, 1000) } }
 
+    private val navy = Color.rgb(5, 25, 75)
+    private val blue = Color.rgb(10, 75, 160)
+    private val gold = Color.rgb(255, 205, 35)
+    private val ink = Color.rgb(12, 30, 62)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(4, 20, 60)
+        window.navigationBarColor = Color.rgb(4, 20, 60)
         val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 28, 24, 24); setBackgroundColor(0xFFF5F8FC.toInt()) }
-        root.addView(TextView(this).apply { text = "AHADS 6.33\nAUTO SENSOR MODE"; textSize = 25f; gravity = Gravity.CENTER; setTextColor(0xFF12345A.toInt()); setPadding(0,0,0,12) })
-        root.addView(TextView(this).apply { text = "व्यक्तिगत सुरक्षा सहायता • प्रोटोटाइप"; textSize = 14f; gravity = Gravity.CENTER; setPadding(0,0,0,14) })
-        status = TextView(this).apply { text = "स्थिति: बंद"; textSize = 17f; setPadding(8,10,8,8); gravity = Gravity.CENTER }
-        root.addView(status)
-        root.addView(TextView(this).apply { text = "बाकी Check-in समय"; textSize = 16f; gravity = Gravity.CENTER; setPadding(0,10,0,0) })
-        countdown = TextView(this).apply { text = "--:--"; textSize = 42f; gravity = Gravity.CENTER; setTextColor(0xFF0D47A1.toInt()); setPadding(0,4,0,16) }
-        root.addView(countdown)
-        motionStatus = TextView(this).apply { text = "अंतिम दर्ज हलचल: अभी कोई संकेत दर्ज नहीं"; textSize = 14f; gravity = Gravity.CENTER; setPadding(8, 4, 8, 12) }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(18), dp(16), dp(24))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(3, 17, 57), Color.rgb(7, 63, 139), Color.rgb(2, 27, 83)))
+        }
+
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, dp(10)) }
+        val shield = TextView(this).apply {
+            text = "⬡\n✓"; textSize = 27f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            background = rounded(intArrayOf(Color.rgb(20, 100, 205), Color.rgb(3, 37, 105)), dp(22), gold, dp(2))
+            layoutParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply { rightMargin = dp(12) }
+        }
+        header.addView(shield)
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(label("AHADS 6.33", 29f, Color.WHITE, true, Gravity.START))
+        brand.addView(label("HUMAN LIFE ANTI DEFENCE SYSTEM", 10f, Color.rgb(220, 233, 255), true, Gravity.START))
+        brand.addView(label("Life Decision Intelligence", 14f, gold, true, Gravity.START))
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(TextView(this).apply {
+            text = "⚙"; textSize = 28f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            background = rounded(intArrayOf(Color.rgb(16, 79, 160), Color.rgb(4, 40, 103)), dp(40), Color.rgb(95, 170, 255), dp(1))
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+        })
+        root.addView(header)
+        root.addView(label("सुरक्षित जीवन  •  सतर्क निर्णय  •  बेहतर भविष्य", 16f, Color.WHITE, true, Gravity.CENTER))
+        root.addView(label("आपकी सुरक्षा, हमारी प्राथमिकता", 13f, gold, true, Gravity.CENTER))
+        space(root, 14)
+
+        val statusCard = panel()
+        status = label("स्थिति: बंद", 14f, Color.WHITE, true, Gravity.CENTER)
+        statusCard.addView(status)
+        root.addView(statusCard)
+        space(root, 12)
+
+        val timerCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(14), dp(16), dp(14), dp(16))
+            background = rounded(intArrayOf(Color.rgb(235, 255, 240), Color.rgb(205, 248, 220)), dp(26), Color.rgb(55, 225, 100), dp(3))
+        }
+        timerCard.addView(label("🛡  SAFETY CHECK-IN TIMER", 17f, Color.rgb(8, 65, 35), true, Gravity.CENTER))
+        countdown = label("--:--", 48f, Color.rgb(0, 105, 45), true, Gravity.CENTER)
+        countdown.setPadding(0, dp(4), 0, dp(4))
+        timerCard.addView(countdown)
+        timerCard.addView(label("कम से कम 5 मिनट • समय पूरा होने पर केवल Check-in reminder", 12f, Color.rgb(20, 75, 45), true, Gravity.CENTER))
+        root.addView(timerCard)
+        space(root, 12)
+
+        motionStatus = label("अंतिम हलचल संकेत: अभी कोई संकेत दर्ज नहीं", 12f, Color.WHITE, false, Gravity.CENTER)
+        motionStatus.setPadding(dp(8), dp(8), dp(8), dp(8))
         root.addView(motionStatus)
-        contact = EditText(this).apply { hint = "Emergency नंबर (कॉमा से अलग करें)"; inputType = 3; setText(prefs.getString("contact", "") ?: "") }
-        root.addView(contact)
-        mins = EditText(this).apply { hint = "Safety Check-in मिनट (न्यूनतम 5)"; inputType = 2; setText(prefs.getInt("checkin_minutes", 5).toString()) }
-        root.addView(mins)
-        root.addView(Button(this).apply { text = "सेटिंग सेव करें"; setOnClickListener { prefs.edit().putString("contact", contact.text.toString().trim()).apply(); toast("सेटिंग सेव हुई") } })
-        root.addView(Button(this).apply { text = "CONTINUOUS PROTECTION ACTIVATE"; setOnClickListener { startContinuousProtection() } })
-        root.addView(Button(this).apply { text = "वैकल्पिक Safety Check-in शुरू करें"; setOnClickListener { saveAndStart() } })
-        root.addView(Button(this).apply { text = "मैं सुरक्षित हूँ • Check-in रीसेट"; setOnClickListener { confirmSafeCheckIn() } })
-        root.addView(Button(this).apply { text = "आपातकालीन घटना इतिहास देखें"; setOnClickListener { startActivity(Intent(this@MainActivity, HistoryActivity::class.java)) } })
-        root.addView(Button(this).apply { text = "सुरक्षा अलर्ट टेस्ट"; setOnClickListener { startActivity(Intent(this@MainActivity, AlertActivity::class.java)) } })
-        root.addView(Button(this).apply { text = "112 डायलर खोलें"; setOnClickListener { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) } })
-        root.addView(Button(this).apply { text = "GPS / Location चालू करें"; setOnClickListener { openLocationSettings() } })
-        root.addView(Button(this).apply { text = "तत्काल SOS • संपर्कों को अलर्ट संदेश तैयार करें"; setOnClickListener { if (!isLocationEnabled()) { toast("फोन की Location बंद है। इसे चालू करें, फिर SOS दोबारा दबाएँ।"); openLocationSettings() } else { toast("नई GPS लोकेशन प्राप्त करने का प्रयास हो रहा है…"); EmergencyDispatcher.sendWithFreshLocation(this@MainActivity, "यूज़र ने SOS दबाया") { result -> toast(result) } } } })
-        root.addView(Button(this).apply { text = "AUTO SENSOR बंद करें"; setOnClickListener { prefs.edit().putBoolean("auto_monitor_enabled", false).putBoolean("continuous_protection", false).putLong("checkin_deadline", 0L).apply(); stopService(Intent(this@MainActivity, SensorMonitorService::class.java)); status.text = "स्थिति: बंद"; countdown.text = "--:--" } })
-        root.addView(TextView(this).apply { text = "ध्यान दें: यह प्रायोगिक सहायता ऐप है, प्रमाणित सुरक्षा उपकरण नहीं। हलचल खतरे का प्रमाण नहीं है। 112 कॉल आप स्वयं पुष्टि करके करेंगे। SOS संदेश SMS ऐप में खुलेगा; Send दबाने से पहले जाँचें। लोकेशन अंतिम उपलब्ध हो सकती है, Live GPS की गारंटी नहीं।"; textSize = 12f; setPadding(4,16,4,8) })
-        setContentView(ScrollView(this).apply { addView(root) })
+
+        val primaryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val safe = actionButton("✓  SAFE\nमैं सुरक्षित हूँ", intArrayOf(Color.rgb(105, 235, 20), Color.rgb(0, 155, 40)), Color.WHITE) { confirmSafeCheckIn() }
+        val help = actionButton("⚠  NEED HELP\nमुझे मदद चाहिए", intArrayOf(Color.rgb(255, 190, 0), Color.rgb(235, 95, 0)), Color.WHITE) { requestHelp() }
+        primaryRow.addView(safe, LinearLayout.LayoutParams(0, dp(88), 1f).apply { rightMargin = dp(6) })
+        primaryRow.addView(help, LinearLayout.LayoutParams(0, dp(88), 1f).apply { leftMargin = dp(6) })
+        root.addView(primaryRow)
+        space(root, 10)
+
+        root.addView(actionButton("☎  EMERGENCY SOS  •  INDIA 112", intArrayOf(Color.rgb(255, 70, 55), Color.rgb(185, 0, 15)), Color.WHITE) {
+            startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112")))
+        }, LinearLayout.LayoutParams(-1, dp(76)))
+        space(root, 14)
+
+        root.addView(label("SAFETY TOOLS", 14f, gold, true, Gravity.CENTER))
+        space(root, 8)
+        val grid1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        grid1.addView(featureTile("📍", "GPS Location", "मेरी लोकेशन") { openLocationSettings() }, LinearLayout.LayoutParams(0, dp(100), 1f).apply { rightMargin = dp(5) })
+        grid1.addView(featureTile("👥", "Emergency Contacts", "संपर्क सूची") { contact.requestFocus(); toast("नीचे Emergency Contacts में नंबर सेव करें") }, LinearLayout.LayoutParams(0, dp(100), 1f).apply { leftMargin = dp(5) })
+        root.addView(grid1)
+        space(root, 8)
+        val grid2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        grid2.addView(featureTile("〰", "Motion Sensor", "गतिविधि संकेत") { toast("Motion status ऊपर दिख रहा है। सामान्य हलचल Emergency का प्रमाण नहीं है।") }, LinearLayout.LayoutParams(0, dp(100), 1f).apply { rightMargin = dp(5) })
+        grid2.addView(featureTile("▤", "Event History", "घटना इतिहास") { startActivity(Intent(this@MainActivity, HistoryActivity::class.java)) }, LinearLayout.LayoutParams(0, dp(100), 1f).apply { leftMargin = dp(5) })
+        root.addView(grid2)
+        space(root, 8)
+        val grid3 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        grid3.addView(featureTile("⚙", "Settings", "सेटिंग") { mins.requestFocus(); toast("नीचे Check-in समय और Contacts सेट करें") }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { rightMargin = dp(5) })
+        grid3.addView(featureTile("ⓘ", "About AHADS", "ऐप के बारे में") { showAbout() }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { leftMargin = dp(5) })
+        root.addView(grid3)
+        space(root, 14)
+
+        val settings = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = rounded(intArrayOf(Color.WHITE, Color.rgb(225, 237, 255)), dp(20), Color.rgb(125, 180, 255), dp(1))
+        }
+        settings.addView(label("आपकी सेटिंग", 17f, ink, true, Gravity.START))
+        contact = EditText(this).apply {
+            hint = "Emergency नंबर (कॉमा से अलग करें)"
+            inputType = 3
+            setText(prefs.getString("contact", "") ?: "")
+            textSize = 14f; setTextColor(ink); setHintTextColor(Color.GRAY)
+            background = rounded(intArrayOf(Color.WHITE, Color.WHITE), dp(12), Color.rgb(190, 205, 225), dp(1))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        settings.addView(contact, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
+        mins = EditText(this).apply {
+            hint = "Check-in मिनट (न्यूनतम 5)"
+            inputType = 2
+            setText(prefs.getInt("checkin_minutes", 5).toString())
+            textSize = 14f; setTextColor(ink); setHintTextColor(Color.GRAY)
+            background = rounded(intArrayOf(Color.WHITE, Color.WHITE), dp(12), Color.rgb(190, 205, 225), dp(1))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        settings.addView(mins, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
+        settings.addView(actionButton("सेटिंग सेव करें", intArrayOf(Color.rgb(20, 115, 220), Color.rgb(5, 55, 140)), Color.WHITE) {
+            prefs.edit().putString("contact", contact.text.toString().trim()).apply()
+            val m = mins.text.toString().toIntOrNull() ?: 5
+            if (m < 5) toast("न्यूनतम समय 5 मिनट है") else {
+                prefs.edit().putInt("checkin_minutes", m).apply()
+                toast("सेटिंग सेव हुई")
+            }
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        root.addView(settings)
+        space(root, 14)
+
+        val disclaimer = label("⚠ यह नियम-आधारित सहायक है। यह खतरे की गारंटी से पहचान नहीं करता। हलचल खतरे का प्रमाण नहीं है। 112 कॉल आप स्वयं करेंगे और SOS संदेश भेजने से पहले जाँचेंगे।", 11f, Color.rgb(35, 48, 75), false, Gravity.CENTER)
+        disclaimer.setPadding(dp(12), dp(12), dp(12), dp(12))
+        disclaimer.background = rounded(intArrayOf(Color.rgb(255, 239, 177), Color.rgb(255, 220, 115)), dp(16), gold, dp(1))
+        root.addView(disclaimer)
+        space(root, 10)
+        root.addView(label("🛡  AHADS 6.33  —  आपकी सुरक्षा, हमारी प्राथमिकता", 13f, gold, true, Gravity.CENTER))
+
+        setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
         requestRuntimePermissions()
     }
+
+    private fun requestHelp() {
+        if (!isLocationEnabled()) {
+            toast("Location बंद है। मदद संदेश में लोकेशन जोड़ने के लिए Location चालू करें।")
+            openLocationSettings()
+            return
+        }
+        toast("SOS संदेश तैयार किया जा रहा है। भेजने से पहले Messages ऐप में जाँचें।")
+        EmergencyDispatcher.sendWithFreshLocation(this, "यूज़र ने Need Help दबाया") { result -> toast(result) }
+    }
+
+    private fun showAbout() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("AHADS 6.33")
+            .setMessage("Human Life Anti Defence System — Life Decision Intelligence. यह प्रायोगिक, नियम-आधारित सुरक्षा सहायता ऐप है; प्रमाणित सुरक्षा उपकरण नहीं। यह किसी व्यक्ति की नीयत या खतरे की गारंटी से पहचान नहीं करता।")
+            .setPositiveButton("ठीक है", null).show()
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+    private fun rounded(colors: IntArray, radius: Int, stroke: Int, strokeWidth: Int): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+            cornerRadius = radius.toFloat()
+            setStroke(strokeWidth, stroke)
+        }
+    private fun label(textValue: String, size: Float, color: Int, bold: Boolean, gravityValue: Int): TextView =
+        TextView(this).apply {
+            text = textValue; textSize = size; setTextColor(color); gravity = gravityValue
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+        }
+    private fun panel(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        background = rounded(intArrayOf(Color.rgb(20, 76, 150), Color.rgb(5, 42, 110)), dp(16), Color.rgb(75, 150, 245), dp(1))
+    }
+    private fun space(parent: LinearLayout, height: Int) {
+        parent.addView(View(this), LinearLayout.LayoutParams(1, dp(height)))
+    }
+    private fun actionButton(textValue: String, colors: IntArray, textColor: Int, action: () -> Unit): Button =
+        Button(this).apply {
+            text = textValue; textSize = 15f; setTextColor(textColor); isAllCaps = false
+            typeface = Typeface.DEFAULT_BOLD
+            background = rounded(colors, dp(18), Color.argb(150, 255, 255, 255), dp(1))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setOnClickListener { action() }
+        }
+    private fun featureTile(symbol: String, title: String, subtitle: String, action: () -> Unit): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(5), dp(8), dp(5), dp(8))
+            background = rounded(intArrayOf(Color.WHITE, Color.rgb(218, 234, 255)), dp(17), Color.rgb(145, 190, 250), dp(1))
+            addView(label(symbol, 25f, Color.rgb(0, 100, 210), true, Gravity.CENTER))
+            addView(label(title, 12f, ink, true, Gravity.CENTER))
+            addView(label(subtitle, 11f, Color.rgb(45, 65, 95), false, Gravity.CENTER))
+            setOnClickListener { action() }
+        }
+
     override fun onResume() { super.onResume(); updateCountdown(); handler.removeCallbacks(tick); handler.post(tick) }
     override fun onPause() { handler.removeCallbacks(tick); super.onPause() }
     private fun updateCountdown() {
@@ -105,20 +273,14 @@ class MainActivity : Activity() {
     }
     private fun confirmSafeCheckIn() {
         val p = getSharedPreferences("ahads", MODE_PRIVATE)
-        if (!p.getBoolean("auto_monitor_enabled", false)) {
-            toast("पहले AUTO SENSOR ACTIVATE करें")
-            return
-        }
+        if (!p.getBoolean("auto_monitor_enabled", false)) { toast("पहले AUTO SENSOR ACTIVATE करें"); return }
         val minutes = p.getInt("checkin_minutes", 5).coerceAtLeast(5)
         try {
-            val i = Intent(this, SensorMonitorService::class.java)
-                .putExtra("minutes", minutes)
+            val i = Intent(this, SensorMonitorService::class.java).putExtra("minutes", minutes)
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
             toast("आप सुरक्षित हैं — अगला Check-in समय रीसेट हुआ")
             updateCountdown()
-        } catch (e: Exception) {
-            toast("Check-in रीसेट नहीं हो सका: ${e.message}")
-        }
+        } catch (e: Exception) { toast("Check-in रीसेट नहीं हो सका: ${e.message}") }
     }
     private fun requestRuntimePermissions() {
         val needed = mutableListOf<String>()
@@ -127,14 +289,28 @@ class MainActivity : Activity() {
         if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.ACCESS_COARSE_LOCATION)
         if (needed.isNotEmpty()) requestPermissions(needed.toTypedArray(), 21) else resumeMonitoringIfPreviouslyEnabled()
     }
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) { super.onRequestPermissionsResult(requestCode, permissions, grantResults); if (requestCode == 21 || requestCode == 22) { val ok = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED; if (ok) resumeMonitoringIfPreviouslyEnabled() else toast("मॉनिटरिंग के लिए Notifications अनुमति जरूरी है") } }
-    private fun resumeMonitoringIfPreviouslyEnabled() { val p = getSharedPreferences("ahads", MODE_PRIVATE); if (!p.getBoolean("auto_monitor_enabled", false)) return; val m = p.getInt("checkin_minutes", 5).coerceAtLeast(5); try { val i = Intent(this, SensorMonitorService::class.java).putExtra("minutes", m).putExtra("resume_existing", true).putExtra("continuous_protection", p.getBoolean("continuous_protection", false)); if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i); status.text = "स्थिति: AUTO SENSOR सक्रिय"; updateCountdown() } catch (e: Exception) { status.text = "स्थिति: मॉनिटरिंग शुरू नहीं हुई"; toast("मॉनिटरिंग शुरू नहीं हो सकी: ${e.message}") } }
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 21 || requestCode == 22) {
+            val ok = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (ok) resumeMonitoringIfPreviouslyEnabled() else toast("मॉनिटरिंग के लिए Notifications अनुमति जरूरी है")
+        }
+    }
+    private fun resumeMonitoringIfPreviouslyEnabled() {
+        val p = getSharedPreferences("ahads", MODE_PRIVATE)
+        if (!p.getBoolean("auto_monitor_enabled", false)) return
+        val m = p.getInt("checkin_minutes", 5).coerceAtLeast(5)
+        try {
+            val i = Intent(this, SensorMonitorService::class.java).putExtra("minutes", m).putExtra("resume_existing", true).putExtra("continuous_protection", p.getBoolean("continuous_protection", false))
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+            status.text = "स्थिति: AUTO SENSOR सक्रिय"; updateCountdown()
+        } catch (e: Exception) { status.text = "स्थिति: मॉनिटरिंग शुरू नहीं हुई"; toast("मॉनिटरिंग शुरू नहीं हो सकी: ${e.message}") }
+    }
     private fun isLocationEnabled(): Boolean {
         return try {
             val lm = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
             if (Build.VERSION.SDK_INT >= 28) lm.isLocationEnabled
-            else lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) ||
-                lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER)
+            else lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER)
         } catch (_: Exception) { false }
     }
     private fun openLocationSettings() {
