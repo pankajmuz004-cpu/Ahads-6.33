@@ -155,7 +155,7 @@ class MainActivity : Activity() {
         contactNameInput = EditText(this).apply {
             hint = "संपर्क का नाम"
             textSize = 14f; setTextColor(ink); setHintTextColor(Color.GRAY)
-            singleLine = true
+            setSingleLine(true)
             background = rounded(intArrayOf(Color.WHITE, Color.WHITE), dp(12), Color.rgb(190, 205, 225), dp(1))
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
@@ -164,7 +164,7 @@ class MainActivity : Activity() {
             hint = "मोबाइल नंबर (+91 सहित)"
             inputType = android.text.InputType.TYPE_CLASS_PHONE
             textSize = 14f; setTextColor(ink); setHintTextColor(Color.GRAY)
-            singleLine = true
+            setSingleLine(true)
             background = rounded(intArrayOf(Color.WHITE, Color.WHITE), dp(12), Color.rgb(190, 205, 225), dp(1))
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
