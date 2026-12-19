@@ -148,6 +148,9 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         settings.addView(contact, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
+        settings.addView(actionButton("सेव मोबाइल नंबर देखें / चुनें", intArrayOf(Color.rgb(30, 120, 190), Color.rgb(5, 65, 130)), Color.WHITE) {
+            showContactPicker()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         mins = EditText(this).apply {
             hint = "Check-in मिनट (न्यूनतम 5)"
             inputType = 2
@@ -172,6 +175,36 @@ class MainActivity : Activity() {
 
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
         requestRuntimePermissions()
+    }
+
+    private fun showContactPicker() {
+        val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
+        val numbers = contact.text.toString().split(Regex("""[,;\\s]+"""))
+            .map { it.trim() }.filter { it.matches(Regex("""^\\+?[0-9]{10,15}$""")) }.distinct()
+        if (numbers.isEmpty()) {
+            toast("पहले ऊपर Emergency नंबर में एक या अधिक नंबर लिखकर सेव करें")
+            return
+        }
+        val savedSelection = prefs.getStringSet("selected_contacts", emptySet()) ?: emptySet()
+        val checked = BooleanArray(numbers.size) { i -> savedSelection.isEmpty() || numbers[i] in savedSelection }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Emergency नंबर चुनें")
+            .setMultiChoiceItems(numbers.toTypedArray(), checked) { _, which, isChecked -> checked[which] = isChecked }
+            .setPositiveButton("चयन सेव करें") { _, _ ->
+                val selected = numbers.filterIndexed { i, _ -> checked[i] }.toSet()
+                if (selected.isEmpty()) {
+                    toast("कम-से-कम एक नंबर चुनें")
+                } else {
+                    prefs.edit().putStringSet("selected_contacts", selected).apply()
+                    toast("${selected.size} Emergency नंबर चुने गए")
+                }
+            }
+            .setNeutralButton("सभी चुनें") { _, _ ->
+                prefs.edit().putStringSet("selected_contacts", numbers.toSet()).apply()
+                toast("सभी ${numbers.size} नंबर चुने गए")
+            }
+            .setNegativeButton("रद्द करें", null)
+            .show()
     }
 
     private fun requestHelp() {
