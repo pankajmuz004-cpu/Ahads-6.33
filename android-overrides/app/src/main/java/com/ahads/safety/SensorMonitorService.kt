@@ -60,23 +60,29 @@ class SensorMonitorService : Service(), SensorEventListener {
                     stopSelfResult(startId)
                     return START_NOT_STICKY
                 }
-                val mins = intent?.getIntExtra("minutes", 5)?.coerceAtLeast(5)
-                    ?: prefs.getInt("checkin_minutes", 5).coerceAtLeast(5)
-                checkInMs = mins * 60_000L
-                val now = System.currentTimeMillis()
-                val savedDeadline = prefs.getLong("checkin_deadline", 0L)
-                val resumeExisting = intent == null ||
-                    intent.getBooleanExtra("resume_existing", false)
-                // Keep even an expired saved deadline: it must alert immediately,
-                // not silently grant the user a fresh countdown after a restart.
-                val deadline = if (resumeExisting && savedDeadline > 0L) savedDeadline else now + checkInMs
-                prefs.edit().putLong("checkin_deadline", deadline).apply()
+                val continuous = intent?.getBooleanExtra("continuous_protection", false)
+                    ?: prefs.getBoolean("continuous_protection", false)
                 handler.removeCallbacksAndMessages(null)
-                val remaining = (deadline - now).coerceAtLeast(0L)
-                if (remaining == 0L) handler.post { issueCheckInReminder() }
-                else {
-                    if (remaining > 60_000L) handler.postDelayed({ issueOneMinuteWarning() }, remaining - 60_000L)
-                    handler.postDelayed({ issueCheckInReminder() }, remaining)
+                if (continuous) {
+                    // Continuous protection has no countdown and no timer-expiry alert.
+                    prefs.edit().putBoolean("continuous_protection", true)
+                        .putLong("checkin_deadline", 0L).apply()
+                } else {
+                    val mins = intent?.getIntExtra("minutes", 5)?.coerceAtLeast(5)
+                        ?: prefs.getInt("checkin_minutes", 5).coerceAtLeast(5)
+                    checkInMs = mins * 60_000L
+                    val now = System.currentTimeMillis()
+                    val savedDeadline = prefs.getLong("checkin_deadline", 0L)
+                    val resumeExisting = intent == null ||
+                        intent.getBooleanExtra("resume_existing", false)
+                    val deadline = if (resumeExisting && savedDeadline > 0L) savedDeadline else now + checkInMs
+                    prefs.edit().putLong("checkin_deadline", deadline).apply()
+                    val remaining = (deadline - now).coerceAtLeast(0L)
+                    if (remaining == 0L) handler.post { issueCheckInReminder() }
+                    else {
+                        if (remaining > 60_000L) handler.postDelayed({ issueOneMinuteWarning() }, remaining - 60_000L)
+                        handler.postDelayed({ issueCheckInReminder() }, remaining)
+                    }
                 }
             }
         }
@@ -131,11 +137,9 @@ class SensorMonitorService : Service(), SensorEventListener {
                 .putFloat("last_motion_magnitude", movement)
                 .apply()
 
-            // Local-only movement alert. It never contacts emergency numbers.
-            if (now - lastMotionAlert >= 30_000L) {
-                lastMotionAlert = now
-                showMotionAlert(label)
-            }
+            // Record motion silently. Ordinary movement is not an emergency
+            // and must never vibrate, notify, or contact emergency numbers.
+            // The UI may display this diagnostic record when the user opens AHADS.
         }
     }
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
