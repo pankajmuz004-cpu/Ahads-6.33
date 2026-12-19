@@ -105,6 +105,28 @@ jobs:
           name: AHADS-6.33-debug-apk
           path: ahads-output/*.apk
 
+      - name: Build unsigned release APK and Play testing bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT_DIR="$(find /tmp/ahads-source -type f -name settings.gradle -print -quit | xargs dirname)"
+          gradle -p "$PROJECT_DIR" assembleRelease bundleRelease
+          mkdir -p "$GITHUB_WORKSPACE/ahads-release-output"
+          find "$PROJECT_DIR" -type f \\( -path '*/build/outputs/apk/release/*.apk' -o -path '*/build/outputs/bundle/release/*.aab' \\) -exec cp {} "$GITHUB_WORKSPACE/ahads-release-output/" \\;
+          if [ -z "$(find "$GITHUB_WORKSPACE/ahads-release-output" -type f -print -quit)" ]; then
+            echo "::error::Release APK/AAB outputs were not produced."
+            exit 1
+          fi
+          echo "Release candidates (unsigned unless signing credentials are configured):"
+          ls -lh "$GITHUB_WORKSPACE/ahads-release-output"
+
+      - name: Upload unsigned release candidates
+        uses: actions/upload-artifact@v4
+        with:
+          name: AHADS-6.33-release-candidates-unsigned
+          path: ahads-release-output/*
+          if-no-files-found: error
+
       - name: Package extracted Android source for feature update
         if: success()
         shell: bash
