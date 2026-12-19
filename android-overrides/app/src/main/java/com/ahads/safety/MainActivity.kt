@@ -141,7 +141,7 @@ class MainActivity : Activity() {
         settings.addView(label("आपकी सेटिंग", 17f, ink, true, Gravity.START))
         contact = EditText(this).apply {
             hint = "Emergency नंबर (कॉमा से अलग करें)"
-            inputType = 3
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             setText(prefs.getString("contact", "") ?: "")
             textSize = 14f; setTextColor(ink); setHintTextColor(Color.GRAY)
             background = rounded(intArrayOf(Color.WHITE, Color.WHITE), dp(12), Color.rgb(190, 205, 225), dp(1))
@@ -178,15 +178,27 @@ class MainActivity : Activity() {
     }
 
     private fun showContactPicker() {
-        val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
-        val numbers = contact.text.toString().split(Regex("""[,;\\s]+"""))
-            .map { it.trim() }.filter { it.matches(Regex("""^\\+?[0-9]{10,15}$""")) }.distinct()
+        val p = getSharedPreferences("ahads", MODE_PRIVATE)
+        val rawEntries = contact.text.toString().split(Regex("""[,;\n]+"""))
+            .map { it.trim() }.filter { it.isNotEmpty() }
+        val numbers = rawEntries.map { it.replace(Regex("""[\s()-]"""), "") }
+            .filter { it.matches(Regex("""^\+?[0-9]{10,15}$""")) }.distinct()
+
         if (numbers.isEmpty()) {
-            toast("पहले ऊपर Emergency नंबर में एक या अधिक नंबर लिखकर सेव करें")
+            toast("कृपया 10 से 15 अंकों का सही मोबाइल नंबर लिखें। कई नंबर comma से अलग करें।")
+            contact.requestFocus()
             return
         }
-        val savedSelection = prefs.getStringSet("selected_contacts", emptySet()) ?: emptySet()
-        val checked = BooleanArray(numbers.size) { i -> savedSelection.isEmpty() || numbers[i] in savedSelection }
+        if (numbers.size < rawEntries.size) {
+            toast("कुछ नंबर सही नहीं थे; केवल सही नंबर सेव किए जाएंगे।")
+        }
+
+        val canonical = numbers.joinToString(", ")
+        contact.setText(canonical)
+        val oldSelected = p.getStringSet("selected_contacts", emptySet()) ?: emptySet()
+        val checked = BooleanArray(numbers.size) { i ->
+            oldSelected.isEmpty() || numbers[i] in oldSelected || numbers.none { it in oldSelected }
+        }
         android.app.AlertDialog.Builder(this)
             .setTitle("Emergency नंबर चुनें")
             .setMultiChoiceItems(numbers.toTypedArray(), checked) { _, which, isChecked -> checked[which] = isChecked }
@@ -195,13 +207,19 @@ class MainActivity : Activity() {
                 if (selected.isEmpty()) {
                     toast("कम-से-कम एक नंबर चुनें")
                 } else {
-                    prefs.edit().putStringSet("selected_contacts", selected).apply()
-                    toast("${selected.size} Emergency नंबर चुने गए")
+                    p.edit()
+                        .putString("contact", canonical)
+                        .putStringSet("selected_contacts", selected)
+                        .apply()
+                    toast("\${numbers.size} नंबर सेव हुए; \${selected.size} Emergency के लिए चुने गए")
                 }
             }
             .setNeutralButton("सभी चुनें") { _, _ ->
-                prefs.edit().putStringSet("selected_contacts", numbers.toSet()).apply()
-                toast("सभी ${numbers.size} नंबर चुने गए")
+                p.edit()
+                    .putString("contact", canonical)
+                    .putStringSet("selected_contacts", numbers.toSet())
+                    .apply()
+                toast("सभी \${numbers.size} नंबर सेव और चुने गए")
             }
             .setNegativeButton("रद्द करें", null)
             .show()
