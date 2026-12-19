@@ -187,6 +187,7 @@ class SensorMonitorService : Service(), SensorEventListener {
     }
     // A missed check-in is a reminder, not proof of an emergency.
     // Do not open the emergency screen, start a siren, or contact anyone here.
+    // A missed check-in is a reminder only, never an automatic emergency.
     private fun issueCheckInReminder() {
         val now = System.currentTimeMillis()
         val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
@@ -194,10 +195,7 @@ class SensorMonitorService : Service(), SensorEventListener {
         if (deadline > 0L && prefs.getLong("last_checkin_reminder_deadline", 0L) == deadline) return
         prefs.edit().putLong("last_checkin_expired", now)
             .putLong("last_checkin_reminder_deadline", deadline)
-            .putString("last_checkin_status", "Emergency alert active; awaiting user confirmation").apply()
-        // A missed check-in starts a persistent local alarm. It is not proof of danger
-        // and never sends an SMS automatically.
-        issueAlert("Safety Check-in समय पूरा हुआ। कृपया सुरक्षित होने की पुष्टि करें या सहायता लें।")
+            .putString("last_checkin_status", "Check-in reminder shown; no emergency declared").apply()
         val intent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(this, 37, intent,
@@ -205,14 +203,10 @@ class SensorMonitorService : Service(), SensorEventListener {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(37, NotificationCompat.Builder(this, "ahads_alerts")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("AHADS 6.33 • Check-in बाकी है")
-            .setContentText("समय पूरा हुआ। क्या आप सुरक्षित हैं? सुरक्षित हों तो Check-in Reset करें।")
+            .setContentTitle("AHADS 6.33 • Check-in Reminder")
+            .setContentText("Check-in का समय पूरा हुआ। कृपया अपनी स्थिति अपडेट करें।")
             .setContentIntent(pending).setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH).build())
-        try {
-            if (Build.VERSION.SDK_INT >= 26) vibrator?.vibrate(VibrationEffect.createOneShot(300, VibrationEffect.DEFAULT_AMPLITUDE))
-            else { @Suppress("DEPRECATION") vibrator?.vibrate(300) }
-        } catch (_: Exception) { }
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT).build())
     }
     private fun issueAlert(message: String) {
         val now = System.currentTimeMillis()
