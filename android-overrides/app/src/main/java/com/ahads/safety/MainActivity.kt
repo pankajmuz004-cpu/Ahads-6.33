@@ -90,6 +90,19 @@ class MainActivity : Activity() {
         motionStatus.setPadding(dp(8), dp(8), dp(8), dp(8))
         root.addView(motionStatus)
 
+        val riskCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(intArrayOf(Color.rgb(255, 255, 255), Color.rgb(225, 237, 255)), dp(18), gold, dp(2))
+        }
+        riskCard.addView(label("🧠  INTELLIGENT RISK ASSESSMENT", 15f, ink, true, Gravity.CENTER))
+        riskCard.addView(label("अपने हालात बताएँ। AHADS उपलब्ध संकेतों के साथ जोखिम का कारण समझाएगा।", 12f, ink, false, Gravity.CENTER))
+        riskCard.addView(actionButton("अभी अपनी सुरक्षा जाँचें", intArrayOf(Color.rgb(20, 115, 220), Color.rgb(5, 55, 140)), Color.WHITE) {
+            assessMySafety()
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        root.addView(riskCard)
+        space(root, 10)
+
         val primaryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val safe = actionButton("✓  SAFE\nमैं सुरक्षित हूँ", intArrayOf(Color.rgb(105, 235, 20), Color.rgb(0, 155, 40)), Color.WHITE) { confirmSafeCheckIn() }
         val help = actionButton("⚠  NEED HELP\nमुझे मदद चाहिए", intArrayOf(Color.rgb(255, 190, 0), Color.rgb(235, 95, 0)), Color.WHITE) { requestHelp() }
@@ -169,6 +182,52 @@ class MainActivity : Activity() {
         }
         toast("SOS संदेश तैयार किया जा रहा है। भेजने से पहले Messages ऐप में जाँचें।")
         EmergencyDispatcher.sendWithFreshLocation(this, "यूज़र ने Need Help दबाया") { result -> toast(result) }
+    }
+
+    private fun assessMySafety() {
+        val choices = arrayOf(
+            "मैं सुरक्षित हूँ",
+            "मुझे स्थिति को लेकर चिंता / असहजता है",
+            "मुझे अभी तत्काल खतरा महसूस हो रहा है"
+        )
+        android.app.AlertDialog.Builder(this)
+            .setTitle("अभी आपकी स्थिति क्या है?")
+            .setItems(choices) { _, which ->
+                val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
+                val now = System.currentTimeMillis()
+                val lastMotion = prefs.getLong("last_motion_signal", 0L)
+                val magnitude = prefs.getFloat("last_motion_magnitude", 0f)
+                val recentStrongMotion = lastMotion > 0L && now - lastMotion <= 120_000L && magnitude >= 6f
+                val deadline = prefs.getLong("checkin_deadline", 0L)
+                val missedCheckIn = deadline > 0L && now >= deadline
+                val assessment = when (which) {
+                    0 -> "LOW • कम जोखिम"
+                    1 -> if (recentStrongMotion || missedCheckIn) "MEDIUM • सावधानी रखें" else "MEDIUM • सावधानी रखें"
+                    else -> "CRITICAL • आपने तत्काल खतरा बताया है"
+                }
+                val reasons = mutableListOf<String>()
+                if (which == 0) reasons.add("आपने बताया कि आप सुरक्षित हैं।")
+                if (which == 1) reasons.add("आपने चिंता या असहजता बताई है।")
+                if (which == 2) reasons.add("आपने स्वयं तत्काल खतरे की सूचना दी है।")
+                if (recentStrongMotion) reasons.add("हाल में तेज/झटकेदार मोबाइल हलचल दर्ज हुई; यह अपने-आप खतरे का प्रमाण नहीं है।")
+                if (missedCheckIn) reasons.add("Check-in समय पूरा हुआ है; यह अकेले Emergency का प्रमाण नहीं है।")
+                if (reasons.size == 1 && which == 1) reasons.add("कोई अतिरिक्त पुष्ट खतरे का संकेत उपलब्ध नहीं है।")
+                val result = "$assessment\n\nकारण:\n• " + reasons.joinToString("\n• ") +
+                    "\n\nसुझाव: आसपास सुरक्षित सार्वजनिक जगह पर जाएँ और भरोसेमंद व्यक्ति से संपर्क करें। तत्काल खतरा हो तो भारत में 112 पर कॉल करें।"
+                prefs.edit().putLong("last_risk_assessment_time", now)
+                    .putString("last_risk_assessment", assessment)
+                    .putString("last_risk_reasons", reasons.joinToString("; ")).apply()
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("AHADS सुरक्षा आकलन")
+                    .setMessage(result + "\n\nयह सीमित संकेतों पर आधारित सहायता है, प्रमाणित खतरे की पहचान नहीं।")
+                    .setPositiveButton(if (which == 2) "112 डायलर खोलें" else "ठीक है") { _, _ ->
+                        if (which == 2) startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112")))
+                    }
+                    .setNegativeButton("बंद करें", null)
+                    .show()
+            }
+            .setNegativeButton("रद्द करें", null)
+            .show()
     }
 
     private fun showAbout() {
