@@ -30,44 +30,47 @@ jobs:
           shopt -s nullglob
           archives=( *.zip )
           if [ ${#archives[@]} -eq 0 ]; then
-            echo "No source ZIP found in repository root."
+            echo "::error::No source ZIP found in repository root."
             exit 1
           fi
           for archive in "${archives[@]}"; do
             folder="/tmp/ahads-source/$(basename "$archive" .zip)"
             mkdir -p "$folder"
-            echo "Inspecting: $archive"
             unzip -oq "$archive" -d "$folder"
           done
-          echo "Extracted project files:"
-          find /tmp/ahads-source -maxdepth 5 -type f | head -200
 
-      - name: Locate the newest countdown-enabled Android project and build APK
+      - name: Locate Android project and build debug APK
         shell: bash
         run: |
           set -euo pipefail
-          PROJECT_DIR=""
           SETTINGS_FILE="$(find /tmp/ahads-source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
-          if [ -n "$SETTINGS_FILE" ]; then
-            PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
-          else
-            BUILD_FILE="$(find /tmp/ahads-source -type f \( -name build.gradle -o -name build.gradle.kts \) ! -path '*/app/*' -print -quit)"
-            if [ -n "$BUILD_FILE" ]; then PROJECT_DIR="$(dirname "$BUILD_FILE")"; fi
-          fi
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "::error::No Android Gradle project was found in the uploaded source ZIP."
-            find /tmp/ahads-source -maxdepth 5 -type f | sort | head -200
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "::error::No Android Gradle settings file found."
             exit 1
           fi
-          echo "Selected Android project: $PROJECT_DIR"
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           APP_BUILD_FILE="$PROJECT_DIR/app/build.gradle"
           if [ ! -f "$APP_BUILD_FILE" ]; then
-            echo "::error::Could not find app/build.gradle."
+            APP_BUILD_FILE="$PROJECT_DIR/app/build.gradle.kts"
+          fi
+          if [ ! -f "$APP_BUILD_FILE" ]; then
+            echo "::error::Could not find app Gradle build file."
             exit 1
           fi
-          cat >> "$APP_BUILD_FILE" <<'GRADLE'
+          if [[ "$APP_BUILD_FILE" == *.kts ]]; then
+            cat >> "$APP_BUILD_FILE" <<'KOTLIN'
 
-          // AHADS build fix: align Java and Kotlin bytecode targets.
+          android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          }
+          KOTLIN
+          else
+            cat >> "$APP_BUILD_FILE" <<'GRADLE'
+
           android {
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -76,48 +79,38 @@ jobs:
           }
 
           tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
+              kotlinOptions { jvmTarget = "17" }
           }
           GRADLE
+          fi
           if [ -d "$GITHUB_WORKSPACE/android-overrides/app" ]; then
-            echo "Applying reviewed AHADS Android feature overrides before validation."
             cp -R "$GITHUB_WORKSPACE/android-overrides/app/." "$PROJECT_DIR/app/"
           fi
-          MAIN_ACTIVITY="$PROJECT_DIR/app/src/main/java/com/ahads/safety/MainActivity.kt"
-          if [ ! -f "$MAIN_ACTIVITY" ] || ! grep -qF "SAFETY CHECK-IN TIMER" "$MAIN_ACTIVITY"; then
-            echo "::error::Countdown-enabled MainActivity is missing after applying overrides."
+          MAIN_ACTIVITY="$(find "$PROJECT_DIR/app/src/main" -type f \( -name MainActivity.kt -o -name MainActivity.java \) -print -quit)"
+          if [ -z "$MAIN_ACTIVITY" ] || ! grep -qF "SAFETY CHECK-IN TIMER" "$MAIN_ACTIVITY"; then
+            echo "::error::Countdown-enabled MainActivity not verified."
             exit 1
           fi
-          echo "Countdown-enabled MainActivity verified. Starting Android build."
           gradle -p "$PROJECT_DIR" assembleDebug
           mkdir -p "$GITHUB_WORKSPACE/ahads-output"
           find "$PROJECT_DIR" -type f -path '*/build/outputs/apk/debug/*.apk' -exec cp {} "$GITHUB_WORKSPACE/ahads-output/" \;
-          if [ -z "$(find "$GITHUB_WORKSPACE/ahads-output" -name '*.apk' -print -quit)" ]; then
-            echo "::error::Gradle finished but no debug APK was found."
-            exit 1
-          fi
+          test -n "$(find "$GITHUB_WORKSPACE/ahads-output" -name '*.apk' -print -quit)"
 
-      - name: Upload APK
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: AHADS-6.33-debug-apk
           path: ahads-output/*.apk
+          if-no-files-found: error
 
-      - name: Build unsigned release APK and Play testing bundle
+      - name: Build unsigned release APK and AAB
         shell: bash
         run: |
           set -euo pipefail
-          PROJECT_DIR="$(find /tmp/ahads-source -type f -name settings.gradle -print -quit | xargs dirname)"
           gradle -p "$PROJECT_DIR" assembleRelease bundleRelease
           mkdir -p "$GITHUB_WORKSPACE/ahads-release-output"
           find "$PROJECT_DIR" -type f \( -path '*/build/outputs/apk/release/*.apk' -o -path '*/build/outputs/bundle/release/*.aab' \) -exec cp {} "$GITHUB_WORKSPACE/ahads-release-output/" \;
-          if [ -z "$(find "$GITHUB_WORKSPACE/ahads-release-output" -type f -print -quit)" ]; then
-            echo "::error::Release APK/AAB outputs were not produced."
-            exit 1
-          fi
-          echo "Release candidates (unsigned unless signing credentials are configured):"
+          test -n "$(find "$GITHUB_WORKSPACE/ahads-release-output" -type f -print -quit)"
           ls -lh "$GITHUB_WORKSPACE/ahads-release-output"
 
       - name: Upload unsigned release candidates
@@ -127,7 +120,51 @@ jobs:
           path: ahads-release-output/*
           if-no-files-found: error
 
-      - name: Package extracted Android source for feature update
+      - name: Sign customer release (requires owner-managed GitHub Actions secrets)
+        id: sign_release
+        shell: bash
+        env:
+          AHADS_KEYSTORE_BASE64: ${{ secrets.AHADS_KEYSTORE_BASE64 }}
+          AHADS_KEYSTORE_PASSWORD: ${{ secrets.AHADS_KEYSTORE_PASSWORD }}
+          AHADS_KEY_ALIAS: ${{ secrets.AHADS_KEY_ALIAS }}
+          AHADS_KEY_PASSWORD: ${{ secrets.AHADS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${AHADS_KEYSTORE_BASE64:-}" ] || [ -z "${AHADS_KEYSTORE_PASSWORD:-}" ] || [ -z "${AHADS_KEY_ALIAS:-}" ] || [ -z "${AHADS_KEY_PASSWORD:-}" ]; then
+            echo "Signing secrets are not configured. No customer-signed artifact will be produced."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          umask 077
+          KEYSTORE="$RUNNER_TEMP/ahads-upload-key.p12"
+          printf '%s' "$AHADS_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          test -x "$BUILD_TOOLS/apksigner"
+          mkdir -p "$GITHUB_WORKSPACE/ahads-signed-output"
+          shopt -s nullglob
+          for apk in "$GITHUB_WORKSPACE"/ahads-release-output/*.apk; do
+            out="$GITHUB_WORKSPACE/ahads-signed-output/$(basename "${apk%.apk}")-signed.apk"
+            "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-type PKCS12 --ks-key-alias "$AHADS_KEY_ALIAS" --ks-pass env:AHADS_KEYSTORE_PASSWORD --key-pass env:AHADS_KEY_PASSWORD --out "$out" "$apk"
+            "$BUILD_TOOLS/apksigner" verify --verbose "$out"
+          done
+          for aab in "$GITHUB_WORKSPACE"/ahads-release-output/*.aab; do
+            out="$GITHUB_WORKSPACE/ahads-signed-output/$(basename "${aab%.aab}")-signed.aab"
+            jarsigner -keystore "$KEYSTORE" -storetype PKCS12 -storepass:env AHADS_KEYSTORE_PASSWORD -keypass:env AHADS_KEY_PASSWORD -signedjar "$out" "$aab" "$AHADS_KEY_ALIAS"
+            jarsigner -verify -verbose "$out"
+          done
+          rm -f "$KEYSTORE"
+          test -n "$(find "$GITHUB_WORKSPACE/ahads-signed-output" -type f -print -quit)"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload signed customer release
+        if: steps.sign_release.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AHADS-6.33-signed-customer-release
+          path: ahads-signed-output/*
+          if-no-files-found: error
+
+      - name: Package Android source snapshot
         if: success()
         shell: bash
         run: |
