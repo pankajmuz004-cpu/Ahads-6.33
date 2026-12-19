@@ -53,6 +53,10 @@ class SensorMonitorService : Service(), SensorEventListener {
             ACTION_STOP_ALERT -> stopAlert()
             ACTION_START_ALERT -> startAlert(intent.getStringExtra("message") ?: "AHADS सुरक्षा अलर्ट। क्या आप सुरक्षित हैं?")
             else -> {
+                val saved = getSharedPreferences("ahads", MODE_PRIVATE)
+                if (saved.getBoolean("alert_active", false)) {
+                    startAlert(saved.getString("alert_message", "AHADS आपातकालीन अलर्ट।") ?: "AHADS आपातकालीन अलर्ट।")
+                }
                 val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
                 // Android may restart a START_STICKY service with a null intent.
                 // Resume only if the user had explicitly enabled monitoring.
@@ -190,7 +194,10 @@ class SensorMonitorService : Service(), SensorEventListener {
         if (deadline > 0L && prefs.getLong("last_checkin_reminder_deadline", 0L) == deadline) return
         prefs.edit().putLong("last_checkin_expired", now)
             .putLong("last_checkin_reminder_deadline", deadline)
-            .putString("last_checkin_status", "Awaiting user confirmation").apply()
+            .putString("last_checkin_status", "Emergency alert active; awaiting user confirmation").apply()
+        // A missed check-in starts a persistent local alarm. It is not proof of danger
+        // and never sends an SMS automatically.
+        issueAlert("Safety Check-in समय पूरा हुआ। कृपया सुरक्षित होने की पुष्टि करें या सहायता लें।")
         val intent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(this, 37, intent,
@@ -222,7 +229,7 @@ class SensorMonitorService : Service(), SensorEventListener {
         val i = Intent(this, AlertActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("message", message)
         val pi = PendingIntent.getActivity(this, 34, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(34, NotificationCompat.Builder(this, "ahads_alerts").setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle("AHADS 6.33 • सुरक्षा अलर्ट").setContentText(message).setContentIntent(pi).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_MAX).build())
+        nm.notify(34, NotificationCompat.Builder(this, "ahads_alerts").setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle("AHADS 6.33 • सुरक्षा अलर्ट").setContentText(message).setContentIntent(pi).setOngoing(true).setPriority(NotificationCompat.PRIORITY_MAX).build())
         try { startActivity(i) } catch (_: Exception) { }
     }
     private fun startAlert(message: String) {
@@ -250,10 +257,16 @@ class SensorMonitorService : Service(), SensorEventListener {
     }
     private fun stopAlert() {
         alertActive = false
+        getSharedPreferences("ahads", MODE_PRIVATE).edit()
+            .putBoolean("alert_active", false).remove("alert_message")
+            .putString("last_checkin_status", "User acknowledged alert").apply()
         try { vibrator?.cancel() } catch (_: Exception) { }
         try { siren?.stop() } catch (_: Exception) { }
         siren = null
-        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(34)
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).apply {
+            cancel(34)
+            cancel(37)
+        }
     }
     private fun notification(text: String): android.app.Notification {
         val historyIntent = Intent(this, HistoryActivity::class.java)
