@@ -72,7 +72,8 @@ object EmergencyDispatcher {
             "$label: https://maps.google.com/?q=${location.latitude},${location.longitude} | समय: $captured | सटीकता लगभग: ${location.accuracy.toInt()} मीटर"
         } else "लोकेशन उपलब्ध नहीं; संदेश में लोकेशन शामिल नहीं है।"
         val now = java.text.SimpleDateFormat("dd-MM-yyyy HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
-        val message = "AHADS 6.33 EMERGENCY ALERT\nकारण: $reason\nसमय: $now\n$map\nकृपया तुरंत संपर्क करें।"
+        val ownerMobile = (prefs.getString("owner_mobile", "") ?: "").trim().ifBlank { "सेट नहीं किया गया" }
+        val message = "AHADS 6.33 EMERGENCY ALERT\nमदद माँगने वाले का मोबाइल: $ownerMobile\nकारण: $reason\nसमय: $now\n$map\nकृपया तुरंत संपर्क करें।"
         return try {
             val uri = Uri.parse("smsto:${numbers.joinToString(";")}")
             context.startActivity(Intent(Intent.ACTION_SENDTO, uri).putExtra("sms_body", message).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
