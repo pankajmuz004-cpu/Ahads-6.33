@@ -144,13 +144,8 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         settings.addView(mins, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
-        settings.addView(actionButton("सेटिंग सेव करें", intArrayOf(Color.rgb(20, 115, 220), Color.rgb(5, 55, 140)), Color.WHITE) {
-            prefs.edit().putString("contact", contact.text.toString().trim()).apply()
-            val m = mins.text.toString().toIntOrNull() ?: 5
-            if (m < 5) toast("न्यूनतम समय 5 मिनट है") else {
-                prefs.edit().putInt("checkin_minutes", m).apply()
-                toast("सेटिंग सेव हुई")
-            }
+        settings.addView(actionButton("सेटिंग सेव करें और सुरक्षा चालू करें", intArrayOf(Color.rgb(20, 115, 220), Color.rgb(5, 55, 140)), Color.WHITE) {
+            saveAndStart()
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         root.addView(settings)
         space(root, 14)
