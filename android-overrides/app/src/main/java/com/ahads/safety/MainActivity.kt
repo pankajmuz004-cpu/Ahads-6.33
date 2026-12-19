@@ -89,7 +89,7 @@ class MainActivity : Activity() {
         countdown = label("--:--", 48f, Color.rgb(0, 105, 45), true, Gravity.CENTER)
         countdown.setPadding(0, dp(4), 0, dp(4))
         timerCard.addView(countdown)
-        timerCard.addView(label("कम से कम 5 मिनट • समय पूरा होने पर केवल Check-in reminder", 12f, Color.rgb(20, 75, 45), true, Gravity.CENTER))
+        timerCard.addView(label("कम से कम 5 मिनट • समय पूरा होने पर Emergency अलर्ट पुष्टि तक जारी", 12f, Color.rgb(20, 75, 45), true, Gravity.CENTER))
         root.addView(timerCard)
         space(root, 12)
 
@@ -589,7 +589,7 @@ class MainActivity : Activity() {
         if (deadline <= 0L) { countdown.text = "--:--"; status.text = "स्थिति: मॉनिटरिंग चालू"; return }
         val remaining = ((deadline - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
         countdown.text = String.format(Locale.US, "%02d:%02d", remaining / 60, remaining % 60)
-        status.text = if (remaining > 0) "स्थिति: AUTO SENSOR सक्रिय" else "स्थिति: Check-in समय पूरा — पुष्टि बाकी (यह हलचल या Emergency नहीं है)"
+        status.text = if (remaining > 0) "स्थिति: AUTO SENSOR सक्रिय" else "स्थिति: Emergency अलर्ट सक्रिय — सुरक्षित होने की पुष्टि बाकी"
         countdown.setTextColor(if (remaining <= 60) 0xFFB71C1C.toInt() else 0xFF0D47A1.toInt())
     }
     private fun startContinuousProtection() {
@@ -618,7 +618,7 @@ class MainActivity : Activity() {
         if (m < 5) { toast("न्यूनतम समय 5 मिनट है"); return }
         p.edit().putInt("checkin_minutes", m).putBoolean("auto_monitor_enabled", true).putBoolean("continuous_protection", false).apply()
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 22); return }
-        try { val i = Intent(this, SensorMonitorService::class.java).putExtra("minutes", m); if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i); status.text = "स्थिति: AUTO SENSOR सक्रिय"; toast("मॉनिटरिंग शुरू हुई; ऊपर Countdown देखें") }
+        try { val i = Intent(this, SensorMonitorService::class.java).putExtra("minutes", m); if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i); status.text = "स्थिति: AUTO SENSOR सक्रिय"; toast("मॉनिटरिंग शुरू हुई; समय पूरा होने पर अलर्ट बंद करने तक जारी रहेगा") }
         catch (e: Exception) { toast("शुरू नहीं हो सका: ${e.message}") }
     }
     private fun confirmSafeCheckIn() {
