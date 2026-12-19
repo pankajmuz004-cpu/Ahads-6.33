@@ -259,7 +259,8 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
         val oldSelected = prefs.getStringSet("selected_contacts", emptySet()) ?: emptySet()
         val retained = oldSelected.intersect(numbers.toSet())
-        val selected = if (retained.isNotEmpty()) retained else numbers.toSet()
+        val newlyAdded = numbers.toSet() - parseEmergencyNumbers(prefs.getString("contact", "") ?: "").toSet()
+        val selected = if (oldSelected.isEmpty()) numbers.toSet() else retained + newlyAdded
         prefs.edit().putString("contact", canonical)
             .putStringSet("selected_contacts", selected)
             .apply()
@@ -273,11 +274,21 @@ class MainActivity : Activity() {
 
     private fun showContactPicker() {
         val p = getSharedPreferences("ahads", MODE_PRIVATE)
-        // Read the one persisted contact list, not only the editable field.
-        var numbers = parseEmergencyNumbers(p.getString("contact", "") ?: "")
-        if (numbers.isEmpty()) {
-            numbers = parseEmergencyNumbers(contact.text.toString())
-            if (numbers.isNotEmpty()) p.edit().putString("contact", numbers.joinToString(", ")).apply()
+        // Merge numbers currently typed by the user with the previously saved list.
+        // This prevents newly entered numbers being hidden by an older saved list.
+        val savedNumbers = parseEmergencyNumbers(p.getString("contact", "") ?: "")
+        val typedNumbers = parseEmergencyNumbers(contact.text.toString())
+        val numbers = (savedNumbers + typedNumbers).distinct()
+        if (numbers.isNotEmpty()) {
+            val canonical = numbers.joinToString(", ")
+            val previousSelection = p.getStringSet("selected_contacts", emptySet()) ?: emptySet()
+            val newlyAdded = numbers.toSet() - savedNumbers.toSet()
+            val selected = if (previousSelection.isEmpty()) numbers.toSet()
+                else previousSelection.intersect(numbers.toSet()) + newlyAdded
+            p.edit().putString("contact", canonical)
+                .putStringSet("selected_contacts", selected).apply()
+            contact.setText(canonical)
+            refreshSavedContacts()
         }
         if (numbers.isEmpty()) {
             toast("अभी कोई Emergency नंबर सेव नहीं है। पहले Settings में नंबर लिखकर सेव करें।")
