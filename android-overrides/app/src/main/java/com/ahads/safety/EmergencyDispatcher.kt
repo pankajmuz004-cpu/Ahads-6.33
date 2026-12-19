@@ -59,10 +59,13 @@ object EmergencyDispatcher {
 
     private fun dispatch(context: Context, reason: String, location: Location?, isFresh: Boolean = false): String {
         val prefs = context.getSharedPreferences("ahads", Context.MODE_PRIVATE)
-        val numbers = (prefs.getString("contact", "") ?: "")
-            .split(Regex("""[,;\s]+"""))
-            .map { it.trim() }.filter { it.matches(Regex("""^\+?[0-9]{10,15}$""")) }.distinct()
-        if (numbers.isEmpty()) return "कोई वैध Emergency Contact नंबर सेव नहीं है"
+        val savedNumbers = (prefs.getString("contact", "") ?: "")
+            .split(Regex("""[,;\\s]+"""))
+            .map { it.trim() }.filter { it.matches(Regex("""^\\+?[0-9]{10,15}$""")) }.distinct()
+        if (savedNumbers.isEmpty()) return "कोई वैध Emergency Contact नंबर सेव नहीं है"
+        val selectedNumbers = prefs.getStringSet("selected_contacts", emptySet()) ?: emptySet()
+        val numbers = if (selectedNumbers.isEmpty()) savedNumbers else savedNumbers.filter { it in selectedNumbers }
+        if (numbers.isEmpty()) return "कोई Emergency नंबर चुना नहीं गया है। सेटिंग में नंबर चुनें।"
         val map = if (location != null) {
             val captured = java.text.SimpleDateFormat("dd-MM-yyyy HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(location.time))
             val label = if (isFresh) "नई GPS लोकेशन" else "अंतिम उपलब्ध लोकेशन (LIVE नहीं)"
