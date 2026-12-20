@@ -73,6 +73,8 @@ jobs:
           if ! grep -q "com.google.gms.google-services" "$APP_BUILD_FILE"; then
             sed -i "/id 'org.jetbrains.kotlin.android'/a\\    id 'com.google.gms.google-services'" "$APP_BUILD_FILE"
           fi
+          mkdir -p "$PROJECT_DIR/app"
+          cp "$GITHUB_WORKSPACE/android-overrides/app/google-services.json" "$PROJECT_DIR/app/google-services.json"
           if [ ! -f "$PROJECT_DIR/app/google-services.json" ]; then
             echo "::error::Firebase google-services.json is missing from app module."
             exit 1
