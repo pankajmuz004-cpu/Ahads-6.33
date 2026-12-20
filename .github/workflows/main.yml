@@ -58,6 +58,34 @@ jobs:
             echo "::error::Could not find app Gradle build file."
             exit 1
           fi
+          # Align the installed Android package with the Firebase app registration.
+          # The Kotlin namespace remains com.ahads.safety; applicationId controls the install identity.
+          sed -i -E "s/applicationId ['\"]com\\.ahads\\.safety['\"]/applicationId 'com.ahads.app'/" "$APP_BUILD_FILE"
+          ROOT_BUILD_FILE="$PROJECT_DIR/build.gradle"
+          if [ ! -f "$ROOT_BUILD_FILE" ]; then ROOT_BUILD_FILE="$PROJECT_DIR/build.gradle.kts"; fi
+          if [ ! -f "$ROOT_BUILD_FILE" ]; then
+            echo "::error::Could not find root Gradle build file for Firebase plugin."
+            exit 1
+          fi
+          if ! grep -q "com.google.gms.google-services" "$ROOT_BUILD_FILE"; then
+            cat >> "$ROOT_BUILD_FILE" <<'FIREBASE_ROOT'
+
+          plugins {
+              id 'com.google.gms.google-services' version '4.4.2' apply false
+          }
+          FIREBASE_ROOT
+          fi
+          if ! grep -q "com.google.gms.google-services" "$APP_BUILD_FILE"; then
+            sed -i "/id 'org.jetbrains.kotlin.android'/a\\    id 'com.google.gms.google-services'" "$APP_BUILD_FILE"
+          fi
+          if [ ! -f "$PROJECT_DIR/app/google-services.json" ]; then
+            echo "::error::Firebase google-services.json is missing from app module."
+            exit 1
+          fi
+          if ! grep -q '"package_name"[[:space:]]*:[[:space:]]*"com.ahads.app"' "$PROJECT_DIR/app/google-services.json"; then
+            echo "::error::Firebase package does not match applicationId com.ahads.app."
+            exit 1
+          fi
           if [[ "$APP_BUILD_FILE" == *.kts ]]; then
             cat >> "$APP_BUILD_FILE" <<'KOTLIN'
 
