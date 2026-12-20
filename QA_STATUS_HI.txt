@@ -1,33 +1,33 @@
 AHADS 6.33 — QA STATUS
-Current status: Android prototype / ALPHA. Not approved for public safety claims or market release.
+Current status: ANDROID ALPHA / prototype. Build #103 CI succeeded; this is not a public-market release approval.
 
-Source-level review:
-[PASS] Foreground monitoring service and user-enabled monitoring preference exist.
-[PASS] Accelerometer listener records motion indicators while service is active and hardware is available.
+Verified in source / CI:
+[PASS] GitHub Actions run #103 completed successfully.
+[PASS] Debug APK and unsigned release APK/AAB artifacts were generated.
+[PASS] Android package applicationId is aligned to Firebase registration: com.ahads.app (Kotlin namespace remains com.ahads.safety).
+[PASS] Google Services Gradle plugin and google-services.json are included in the build process.
+[PASS] User-started foreground monitoring service and accelerometer indicator exist in source.
 [PASS] Motion alone does not send SMS or call emergency services.
-[PASS] Minimum 5-minute check-in is enforced by UI/service.
+[PASS] Minimum 5-minute check-in is enforced in UI/service.
 [PASS] 112 uses ACTION_DIAL; user confirms the call.
-[PASS] Emergency SMS opens composer; user confirms sending.
-[PASS] Monitoring restoration after boot/app update is attempted only when previously enabled; Android/OEM may restrict it.
-[PASS] Saved check-in deadline is resumed rather than silently reset after service restart.
-[PASS] SOS offers Android Location Settings when phone Location is disabled.
-[PASS] Android 11+ (API 30+) SOS requests a fresh location; if unavailable, fallback is labelled last-known and not live.
-[PASS] Emergency SMS includes location timestamp and accuracy when available; user confirms sending.
-[PASS] Unauthenticated BLE beacon scan and unused Bluetooth permissions removed.
+[PASS] Emergency SMS opens the messaging composer; user confirms sending.
+[PASS] SOS attempts a fresh location on Android 11+ and labels last-known fallback.
+[PASS] Emergency message includes location timestamp/accuracy when available.
+[PASS] Boot/app-update restoration is attempted only when monitoring was previously enabled; Android/OEM may restrict it.
 
-CI:
-[PASS] GitHub Actions run #58 built a debug APK successfully.
-[PASS] GitHub Actions run #59 Android/Kotlin compile step completed successfully for the fresh-location/contact parsing changes; artifact upload completion pending at last inspection.
-[NOT BUILT] Customer-signed production APK/AAB and Play Store release.
+Build #103 artifacts:
+- AHADS-6.33-debug-apk
+- AHADS-6.33-release-candidates-unsigned (APK and AAB)
+- AHADS-6.33-source-snapshot
 
-Not verified:
-[NOT TESTED] Real Android handset and OEM-specific behavior.
-[NOT TESTED] GPS fresh-fix quality/timeout, denied permissions, Location OFF, airplane mode, weak signal and battery saver.
-[NOT TESTED] Accelerometer sensitivity/false-positive rate, alert sound/vibration, locked-screen behavior.
-[NOT TESTED] Doze, battery saver, force-stop, reboot and notification-denied behavior on target devices.
-[NOT IMPLEMENTED] Secure phone-to-phone pairing, mutual consent/revocation, live location sharing and authenticated cloud relay/backend.
-[NOT BUILT] Signed production APK/AAB, smartwatch support and Play Store release.
-[NOT REVIEWED] Production privacy/security threat model, legal terms, Play policy, accessibility, data retention and support operations.
+Not implemented / not verified:
+[NOT IMPLEMENTED] Firebase Authentication, Firestore/Realtime Database, Cloud Functions, Firebase Cloud Messaging, or any live cloud SOS relay. Firebase configuration/plugin inclusion alone does not create a working backend.
+[NOT IMPLEMENTED] Secure phone-to-phone pairing, mutual consent, consent revocation, authenticated transport, or live location sharing.
+[NOT TESTED] Real Android handset behavior: GPS fix quality/timeouts, denied permissions, Location OFF, airplane mode, weak signal, battery saver, locked screen, Doze, force-stop and reboot.
+[NOT TESTED] Accelerometer sensitivity/false-positive rate, sound/vibration and notification behavior on target devices.
+[NOT BUILT] Customer-signed production APK/AAB. Current release artifacts are unsigned because owner-controlled signing secrets are not configured.
+[NOT REVIEWED] Production privacy policy, terms, security threat model, data retention/deletion, accessibility, legal and Google Play policy compliance.
+[NOT RELEASED] Google Play internal/closed testing or public listing.
 
 Release verdict:
-Prototype only. Do not sell or advertise as guaranteed protection. Before release: implement secure consent-based network with a real backend; test on physical devices; complete privacy/security/legal review; create a customer-signed release artifact using an owner-controlled signing key.
+ALPHA prototype only. Do not sell or advertise as guaranteed protection or certified emergency response. Before launch: implement and security-test any cloud feature, test on physical devices, complete privacy/legal/Play policy review, and create a customer-signed release using the owner's private signing key.
