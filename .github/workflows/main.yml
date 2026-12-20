@@ -68,12 +68,7 @@ jobs:
             exit 1
           fi
           if ! grep -q "com.google.gms.google-services" "$ROOT_BUILD_FILE"; then
-            cat >> "$ROOT_BUILD_FILE" <<'FIREBASE_ROOT'
-
-          plugins {
-              id 'com.google.gms.google-services' version '4.4.2' apply false
-          }
-          FIREBASE_ROOT
+            sed -i "/id 'org.jetbrains.kotlin.android'/a\\    id 'com.google.gms.google-services' version '4.4.2' apply false" "$ROOT_BUILD_FILE"
           fi
           if ! grep -q "com.google.gms.google-services" "$APP_BUILD_FILE"; then
             sed -i "/id 'org.jetbrains.kotlin.android'/a\\    id 'com.google.gms.google-services'" "$APP_BUILD_FILE"
