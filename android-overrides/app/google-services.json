@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "602232338898",
+    "project_id": "human-life-anti-defance",
+    "storage_bucket": "human-life-anti-defance.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:602232338898:android:3bc106d2a90060f821700b",
+        "android_client_info": {
+          "package_name": "com.ahads.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDJstTRsEEpb8xmSXKe4URekGf4MPlUKkc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
