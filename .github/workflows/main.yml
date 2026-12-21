@@ -73,12 +73,14 @@ jobs:
           if ! grep -q "com.google.gms.google-services" "$APP_BUILD_FILE"; then
             sed -i "/id 'org.jetbrains.kotlin.android'/a\\    id 'com.google.gms.google-services'" "$APP_BUILD_FILE"
           fi
-          mkdir -p "$PROJECT_DIR/app"
-          cp "$GITHUB_WORKSPACE/android-overrides/app/google-services.json" "$PROJECT_DIR/app/google-services.json"
-          if [ ! -f "$PROJECT_DIR/app/google-services.json" ]; then
-            echo "::error::Firebase google-services.json is missing from app module."
+          FIREBASE_CONFIG="$GITHUB_WORKSPACE/android-overrides/app/google-services.json"
+          if [ ! -f "$FIREBASE_CONFIG" ]; then
+            echo "::error::Repository file android-overrides/app/google-services.json is missing. Add the Firebase config file at this exact path."
             exit 1
           fi
+          mkdir -p "$PROJECT_DIR/app"
+          cp "$FIREBASE_CONFIG" "$PROJECT_DIR/app/google-services.json"
+          test -s "$PROJECT_DIR/app/google-services.json"
           if ! grep -q '"package_name"[[:space:]]*:[[:space:]]*"com.ahads.app"' "$PROJECT_DIR/app/google-services.json"; then
             echo "::error::Firebase package does not match applicationId com.ahads.app."
             exit 1
