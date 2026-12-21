@@ -24,6 +24,9 @@ jobs:
         with:
           gradle-version: 8.14.3
 
+      - name: Setup Android SDK command-line tools
+        uses: android-actions/setup-android@v4
+
       - name: Install Android 16 SDK
         shell: bash
         run: |
