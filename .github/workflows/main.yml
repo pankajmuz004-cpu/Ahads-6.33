@@ -21,6 +21,15 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+
+      - name: Install Android 16 SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Extract Android source ZIPs
         shell: bash
@@ -58,6 +67,9 @@ jobs:
             echo "::error::Could not find app Gradle build file."
             exit 1
           fi
+          # Align Android 16 / API 36 for Google Play's current new-app requirement.
+          sed -i -E 's/compileSdk 35/compileSdk 36/; s/targetSdk 35/targetSdk 36/' "$APP_BUILD_FILE"
+          # Upgrade AGP to a release supporting compile/target API 36.
           # Align the installed Android package with the Firebase app registration.
           # The Kotlin namespace remains com.ahads.safety; applicationId controls the install identity.
           sed -i -E "s/applicationId ['\"]com\\.ahads\\.safety['\"]/applicationId 'com.ahads.app'/" "$APP_BUILD_FILE"
@@ -67,6 +79,7 @@ jobs:
             echo "::error::Could not find root Gradle build file for Firebase plugin."
             exit 1
           fi
+          sed -i -E "s/com.android.application' version '8.9.2'/com.android.application' version '8.10.1'/" "$ROOT_BUILD_FILE"
           if ! grep -q "com.google.gms.google-services" "$ROOT_BUILD_FILE"; then
             sed -i "/id 'org.jetbrains.kotlin.android'/a\\    id 'com.google.gms.google-services' version '4.4.2' apply false" "$ROOT_BUILD_FILE"
           fi
