@@ -214,6 +214,12 @@ class MainActivity : Activity() {
         settings.addView(actionButton("सेटिंग सेव करें और सुरक्षा चालू करें", intArrayOf(Color.rgb(20, 115, 220), Color.rgb(5, 55, 140)), Color.WHITE) {
             saveAndStart()
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        settings.addView(actionButton("∞  लगातार सुरक्षा चालू करें (बिना Check-in टाइमर)", intArrayOf(Color.rgb(20, 145, 105), Color.rgb(5, 95, 75)), Color.WHITE) {
+            startContinuousProtection()
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        settings.addView(actionButton("■  Auto Sensor / सुरक्षा बंद करें", intArrayOf(Color.rgb(170, 45, 55), Color.rgb(110, 15, 25)), Color.WHITE) {
+            stopMonitoring()
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         root.addView(settings)
         space(root, 14)
 
@@ -609,6 +615,23 @@ class MainActivity : Activity() {
             countdown.text = "∞"
             toast("Continuous Protection चालू। सामान्य हलचल पर Emergency Alert नहीं आएगा।")
         } catch (e: Exception) { toast("Protection शुरू नहीं हो सका: ${e.message}") }
+    }
+
+    private fun stopMonitoring() {
+        getSharedPreferences("ahads", MODE_PRIVATE).edit()
+            .putBoolean("auto_monitor_enabled", false)
+            .putBoolean("continuous_protection", false)
+            .putLong("checkin_deadline", 0L)
+            .apply()
+        try {
+            stopService(Intent(this, SensorMonitorService::class.java))
+            status.text = "स्थिति: बंद"
+            countdown.text = "--:--"
+            motionStatus.text = "Auto Sensor बंद है"
+            toast("AHADS monitoring बंद कर दी गई।")
+        } catch (e: Exception) {
+            toast("Monitoring बंद नहीं हो सकी: ${e.message}")
+        }
     }
 
     private fun saveAndStart() {
