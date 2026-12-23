@@ -38,3 +38,17 @@ Not implemented / not verified:
 
 Release verdict:
 ALPHA prototype only. Do not sell or advertise as guaranteed protection or certified emergency response. Before launch: implement and security-test any cloud feature, test on physical devices, complete privacy/legal/Play policy review, and create a customer-signed release using the owner's private signing key.
+
+
+## Early-warning branch update (rebased on current main)
+[ADDED] Conservative fall-like sequence indicator: brief low-acceleration interval followed by a strong impact may trigger the existing local alert.
+[IMPORTANT] This is an after-event fall-like heuristic only. It does not predict an assault, identify intent, or guarantee detection. Sports, jumping, and a dropped phone may cause false alerts.
+[NOT TESTED] New heuristic has not yet been compiled or tested on a physical Android device. Awaiting branch CI and handset testing before any release decision.
+[UNCHANGED] Current main-branch app features, contacts, SOS flow, countdown/continuous monitoring, history, manifest, and build/signing configuration are preserved by rebasing this small change onto main.
+
+
+## Multi-sensor event assessment update
+[ADDED] Accelerometer + gyroscope corroboration for a possible fall/impact sequence; optional proximity sensor is recorded only as context.
+[SAFETY] This identifies a possible physical event, not an assault, attacker, intent, or guaranteed danger. It asks the user to confirm safety; it does not automatically message contacts or call 112.
+[COMPATIBILITY] Sensor availability is recorded separately. Gyroscope corroboration is required for this automatic fall-like notification; devices without a gyroscope still retain manual SOS and ordinary motion logging.
+[TEST STATUS] Android CI compilation/build and physical-device testing are still required after this update. Validate false positives from sports, jumping, phone drops, pocket movement, and sensor variation before release.
