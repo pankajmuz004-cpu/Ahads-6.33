@@ -35,7 +35,7 @@ class SensorMonitorService : Service(), SensorEventListener {
   else->{val m=intent?.getIntExtra("minutes",5)?:getSharedPreferences("ahads",MODE_PRIVATE).getInt("checkin_minutes",5);checkInMs=m.coerceAtLeast(5)*60000L;scheduleCheckIn()}
  };return START_STICKY}
  private fun scheduleCheckIn(){handler.removeCallbacks(checkInRunnable);handler.postDelayed(checkInRunnable,checkInMs)}
- private val checkInRunnable=Runnable{issueAlert("Safety Check-in समय पूरा हुआ। क्या आप सुरक्षित हैं?")}
+ private val checkInRunnable=Runnable{showCheckInReminder();scheduleCheckIn()}
  override fun onSensorChanged(e:SensorEvent){if(e.sensor.type!=Sensor.TYPE_ACCELEROMETER)return
   val m=sqrt(e.values[0]*e.values[0]+e.values[1]*e.values[1]+e.values[2]*e.values[2]);val now=System.currentTimeMillis()
   // Low-g then strong impact: possible fall-like sequence; ordinary activities can false-trigger.
@@ -58,7 +58,7 @@ class SensorMonitorService : Service(), SensorEventListener {
    val l:Location?=listOf(LocationManager.GPS_PROVIDER,LocationManager.NETWORK_PROVIDER).mapNotNull{p->try{if(lm.isProviderEnabled(p))lm.getLastKnownLocation(p)else null}catch(_:Exception){null}}.maxByOrNull{it.time}
    if(l==null)"अभी उपलब्ध GPS लोकेशन नहीं मिली।" else "अंतिम उपलब्ध लोकेशन: https://maps.google.com/?q="+l.latitude+","+l.longitude
   }catch(_:Exception){"लोकेशन प्राप्त नहीं हो सकी।"}}
- private fun issueAlert(msg:String){val now=System.currentTimeMillis();if(now-lastAlert<20000L)return;lastAlert=now
+ private fun showCheckInReminder(){\n  val i=Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)\n  val pi=PendingIntent.getActivity(this,35,i,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)\n  val nm=getSystemService(NOTIFICATION_SERVICE) as NotificationManager\n  nm.notify(35,NotificationCompat.Builder(this,"ahads_checkin").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("AHADS • Safety Check-in").setContentText("चेक-इन समय पूरा हुआ। कृपया ऐप खोलकर अपनी स्थिति चुनें।") .setContentIntent(pi).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_DEFAULT).build())\n }\n private fun issueAlert(msg:String){val now=System.currentTimeMillis();if(now-lastAlert<20000L)return;lastAlert=now
   val full=msg+"\n\n"+locationText();startAlert(full)
   val i=Intent(this,AlertActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("message",full)
   val pi=PendingIntent.getActivity(this,34,i,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -73,6 +73,6 @@ class SensorMonitorService : Service(), SensorEventListener {
  }
  private fun stopAlert(){alertActive=false;try{vibrator?.cancel()}catch(_:Exception){};try{siren?.stop()}catch(_:Exception){};siren=null;(getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(34)}
  private fun notification(t:String)=NotificationCompat.Builder(this,"ahads_service").setSmallIcon(android.R.drawable.ic_lock_idle_lock).setContentTitle("AHADS 6.33 सक्रिय").setContentText(t).setOngoing(true).setPriority(NotificationCompat.PRIORITY_LOW).build()
- private fun createChannel(){if(Build.VERSION.SDK_INT>=26){val n=getSystemService(NOTIFICATION_SERVICE) as NotificationManager;n.createNotificationChannel(NotificationChannel("ahads_service","AHADS monitoring",NotificationManager.IMPORTANCE_LOW));n.createNotificationChannel(NotificationChannel("ahads_alerts","AHADS safety alerts",NotificationManager.IMPORTANCE_HIGH))}}
+ private fun createChannel(){if(Build.VERSION.SDK_INT>=26){val n=getSystemService(NOTIFICATION_SERVICE) as NotificationManager;n.createNotificationChannel(NotificationChannel("ahads_service","AHADS monitoring",NotificationManager.IMPORTANCE_LOW));n.createNotificationChannel(NotificationChannel("ahads_alerts","AHADS safety alerts",NotificationManager.IMPORTANCE_HIGH));n.createNotificationChannel(NotificationChannel("ahads_checkin","AHADS check-in reminders",NotificationManager.IMPORTANCE_DEFAULT))}}
  override fun onDestroy(){stopAlert();handler.removeCallbacksAndMessages(null);sensorManager.unregisterListener(this);try{scanCallback?.let{scanner?.stopScan(it)}}catch(_:Exception){};super.onDestroy()}
 }
