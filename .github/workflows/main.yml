@@ -174,15 +174,26 @@ jobs:
           AHADS_KEY_PASSWORD: ${{ secrets.AHADS_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "${AHADS_KEYSTORE_BASE64:-}" ] || [ -z "${AHADS_KEYSTORE_PASSWORD:-}" ] || [ -z "${AHADS_KEY_ALIAS:-}" ] || [ -z "${AHADS_KEY_PASSWORD:-}" ]; then
-            echo "::error::Signing is disabled until all four private signing secrets are securely configured. No key will be generated or uploaded by this workflow."
+          if [ -z "${AHADS_KEYSTORE_BASE64:-}" ] || [ -z "${AHADS_KEYSTORE_PASSWORD:-}" ]; then
+            echo "::error::Keystore file and keystore password are required."
             exit 1
           fi
           umask 077
           KEYSTORE="$RUNNER_TEMP/ahads-upload-key.p12"
           printf '%s' "$AHADS_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
           echo "::add-mask::$AHADS_KEYSTORE_PASSWORD"
+          # Existing PKCS12 keystores commonly use the store password for the key.
+          # If the separate key-password secret is absent, safely try that password.
+          AHADS_KEY_PASSWORD="${AHADS_KEY_PASSWORD:-$AHADS_KEYSTORE_PASSWORD}"
           echo "::add-mask::$AHADS_KEY_PASSWORD"
+          # If the alias secret is absent, read the alias from the private keystore.
+          if [ -z "${AHADS_KEY_ALIAS:-}" ]; then
+            AHADS_KEY_ALIAS="$(keytool -list -v -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$AHADS_KEYSTORE_PASSWORD" 2>/dev/null | awk -F': ' '/Alias name:/{print $2; exit}')"
+          fi
+          if [ -z "${AHADS_KEY_ALIAS:-}" ]; then
+            echo "::error::Could not read a key alias from the configured keystore."
+            exit 1
+          fi
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           test -x "$BUILD_TOOLS/apksigner"
           mkdir -p "$GITHUB_WORKSPACE/ahads-signed-output"
