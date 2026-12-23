@@ -19,6 +19,9 @@ class SensorMonitorService : Service(), SensorEventListener {
     private var lastAlert = 0L
     private var lastMotion = 0L
     private var lastMotionAlert = 0L
+    // Conservative fall-like sequence indicator; this cannot predict an attack.
+    private var freeFallAt = 0L
+    private var lastFallAlert = 0L
     private var motionCandidateCount = 0
     private var motionCandidateStart = 0L
     private var gravityX = 0f
@@ -120,6 +123,30 @@ class SensorMonitorService : Service(), SensorEventListener {
         val linearZ = event.values[2] - gravityZ
         val movement = sqrt(linearX * linearX + linearY * linearY + linearZ * linearZ)
         val now = System.currentTimeMillis()
+
+        // Possible fall-like pattern: brief low-g interval followed by a strong impact.
+        // This is only an after-event heuristic and may false-trigger during sports or drops.
+        val rawMagnitude = sqrt(
+            event.values[0] * event.values[0] +
+            event.values[1] * event.values[1] +
+            event.values[2] * event.values[2]
+        )
+        if (rawMagnitude < 2.5f) freeFallAt = now
+        val fallLike = freeFallAt > 0L &&
+            now - freeFallAt in 80L..2_500L &&
+            rawMagnitude > 25f
+        if (fallLike && now - lastFallAlert >= 60_000L) {
+            lastFallAlert = now
+            freeFallAt = 0L
+            getSharedPreferences("ahads", MODE_PRIVATE).edit()
+                .putLong("last_motion_signal", now)
+                .putString("last_motion_label", "संभावित गिरावट-जैसा क्रम; पुष्टि आवश्यक")
+                .putFloat("last_motion_magnitude", rawMagnitude)
+                .apply()
+            issueAlert("AHADS ने गिरावट-जैसा झटका पहचाना है। क्या आप सुरक्षित हैं? यह गलत अलर्ट भी हो सकता है।")
+            return
+        }
+        if (freeFallAt > 0L && now - freeFallAt > 3_000L) freeFallAt = 0L
 
         // Require repeated readings to reject sensor noise. Timer expiry is separate.
         if (movement >= MOTION_THRESHOLD) {
