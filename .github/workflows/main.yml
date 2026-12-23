@@ -169,7 +169,7 @@ jobs:
         shell: bash
         env:
           AHADS_KEYSTORE_BASE64: ${{ secrets.AHADS_KEYSTORE_BASE64 }}
-          AHADS_KEYSTORE_PASSWORD: ${{ secrets.AHADS_KEYSTORE_PASSWORD }}
+          AHADS_KEYSTORE_PASSWORD: ${{ secrets.AHADS_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
           AHADS_KEY_ALIAS: ${{ secrets.AHADS_KEY_ALIAS }}
           AHADS_KEY_PASSWORD: ${{ secrets.AHADS_KEY_PASSWORD }}
         run: |
