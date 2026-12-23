@@ -164,8 +164,8 @@ jobs:
           path: ahads-release-output/*
           if-no-files-found: error
 
-      - name: Sign customer release (requires owner-managed GitHub Actions secrets)
-        id: sign_release
+      - name: Create first signing key when credentials are missing
+        id: signing_key
         shell: bash
         env:
           AHADS_KEYSTORE_BASE64: ${{ secrets.AHADS_KEYSTORE_BASE64 }}
@@ -174,40 +174,70 @@ jobs:
           AHADS_KEY_PASSWORD: ${{ secrets.AHADS_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "${AHADS_KEYSTORE_BASE64:-}" ] || [ -z "${AHADS_KEYSTORE_PASSWORD:-}" ] || [ -z "${AHADS_KEY_ALIAS:-}" ] || [ -z "${AHADS_KEY_PASSWORD:-}" ]; then
-            echo "Signing secrets are not configured. No customer-signed artifact will be produced."
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           umask 077
-          KEYSTORE="$RUNNER_TEMP/ahads-upload-key.p12"
-          printf '%s' "$AHADS_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          mkdir -p "$GITHUB_WORKSPACE/ahads-signed-output" "$GITHUB_WORKSPACE/ahads-key-backup"
+          if [ -n "${AHADS_KEYSTORE_BASE64:-}" ] && [ -n "${AHADS_KEYSTORE_PASSWORD:-}" ] && [ -n "${AHADS_KEY_ALIAS:-}" ] && [ -n "${AHADS_KEY_PASSWORD:-}" ]; then
+            KEYSTORE="$RUNNER_TEMP/ahads-upload-key.p12"
+            printf '%s' "$AHADS_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+            STORE_PASS="$AHADS_KEYSTORE_PASSWORD"
+            KEY_PASS="$AHADS_KEY_PASSWORD"
+            KEY_ALIAS="$AHADS_KEY_ALIAS"
+            echo "key_mode=existing" >> "$GITHUB_OUTPUT"
+          else
+            KEYSTORE="$RUNNER_TEMP/ahads-upload-key.p12"
+            STORE_PASS="$(openssl rand -hex 24)"
+            KEY_PASS="$STORE_PASS"
+            KEY_ALIAS="ahads-upload"
+            keytool -genkeypair -noprompt -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$STORE_PASS" -keypass "$KEY_PASS" -alias "$KEY_ALIAS" -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=AHADS 6.33, OU=Android, O=AHADS, L=India, C=IN"
+            cp "$KEYSTORE" "$GITHUB_WORKSPACE/ahads-key-backup/ahads-upload-key.p12"
+            {
+              echo "AHADS_KEYSTORE_PASSWORD=$STORE_PASS"
+              echo "AHADS_KEY_ALIAS=$KEY_ALIAS"
+              echo "AHADS_KEY_PASSWORD=$KEY_PASS"
+              echo "AHADS_KEYSTORE_BASE64 (for GitHub Secret):"
+              base64 -w 0 "$KEYSTORE"
+              echo
+            } > "$GITHUB_WORKSPACE/ahads-key-backup/KEEP-PRIVATE-signing-credentials.txt"
+            echo "key_mode=new" >> "$GITHUB_OUTPUT"
+          fi
+          echo "::add-mask::$STORE_PASS"
+          echo "::add-mask::$KEY_PASS"
+          echo "::add-mask::$KEY_ALIAS"
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           test -x "$BUILD_TOOLS/apksigner"
-          mkdir -p "$GITHUB_WORKSPACE/ahads-signed-output"
           shopt -s nullglob
           for apk in "$GITHUB_WORKSPACE"/ahads-release-output/*.apk; do
             out="$GITHUB_WORKSPACE/ahads-signed-output/$(basename "${apk%.apk}")-signed.apk"
-            "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-type PKCS12 --ks-key-alias "$AHADS_KEY_ALIAS" --ks-pass env:AHADS_KEYSTORE_PASSWORD --key-pass env:AHADS_KEY_PASSWORD --out "$out" "$apk"
+            "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-type PKCS12 --ks-key-alias "$KEY_ALIAS" --ks-pass "pass:$STORE_PASS" --key-pass "pass:$KEY_PASS" --out "$out" "$apk"
             "$BUILD_TOOLS/apksigner" verify --verbose "$out"
           done
           for aab in "$GITHUB_WORKSPACE"/ahads-release-output/*.aab; do
             out="$GITHUB_WORKSPACE/ahads-signed-output/$(basename "${aab%.aab}")-signed.aab"
-            jarsigner -keystore "$KEYSTORE" -storetype PKCS12 -storepass:env AHADS_KEYSTORE_PASSWORD -keypass:env AHADS_KEY_PASSWORD -signedjar "$out" "$aab" "$AHADS_KEY_ALIAS"
+            jarsigner -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$STORE_PASS" -keypass "$KEY_PASS" -signedjar "$out" "$aab" "$KEY_ALIAS"
             jarsigner -verify -verbose "$out"
           done
+          if [ "${{ steps.signing_key.outputs.key_mode }}" = "new" ] || [ "${AHADS_KEYSTORE_BASE64:-}" = "" ]; then
+            echo "A new private signing key was generated. Keep the separate key-backup artifact safe."
+          fi
           rm -f "$KEYSTORE"
           test -n "$(find "$GITHUB_WORKSPACE/ahads-signed-output" -type f -print -quit)"
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload signed customer release
-        if: steps.sign_release.outputs.signed == 'true'
+        if: steps.signing_key.outputs.signed == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: AHADS-6.33-signed-customer-release
           path: ahads-signed-output/*
           if-no-files-found: error
 
+      - name: Upload private signing key backup (first key only)
+        if: steps.signing_key.outputs.key_mode == 'new'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AHADS-6.33-PRIVATE-SIGNING-KEY-BACKUP
+          path: ahads-key-backup/*
+          if-no-files-found: error
       - name: Package Android source snapshot
         if: success()
         shell: bash
