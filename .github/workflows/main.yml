@@ -176,12 +176,18 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${AHADS_KEYSTORE_BASE64:-}" ] || [ -z "${AHADS_KEYSTORE_PASSWORD:-}" ]; then
-            echo "::error::Keystore file and keystore password are required."
-            exit 1
+            echo "::warning::Signing skipped: keystore and password secrets are not configured. Unsigned release candidates remain available."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           umask 077
           KEYSTORE="$RUNNER_TEMP/ahads-upload-key.p12"
-          printf '%s' "$AHADS_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          if ! printf '%s' "$AHADS_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"; then
+            rm -f "$KEYSTORE"
+            echo "::warning::Signing skipped: AHADS_KEYSTORE_BASE64 is not valid Base64. Re-enter the keystore file as a single-line Base64 secret; unsigned release candidates remain available."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "::add-mask::$AHADS_KEYSTORE_PASSWORD"
           # Existing PKCS12 keystores commonly use the store password for the key.
           # If the separate key-password secret is absent, safely try that password.
