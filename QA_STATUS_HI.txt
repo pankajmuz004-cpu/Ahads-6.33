@@ -1,19 +1,22 @@
 AHADS 6.33 — QA STATUS
 Package: Android Auto Sensor prototype
+Branch: feature/early-warning-sensor-location
 
 Source-level review:
-[PASS] Android manifest declares foreground service and required runtime permissions.
+[PASS] Android manifest declares foreground service and runtime permissions.
 [PASS] Accelerometer listener is registered while the foreground service is active (if hardware exists).
-[PASS] Motion events are recorded as indicators; they do not automatically dispatch emergency calls/messages.
-[PASS] Safety Check-in minimum is enforced at 5 minutes in the UI.
+[PASS] A low-g interval followed by a strong impact is treated as a possible fall-like pattern only; it is not proof of injury or a prediction of an attack.
+[PASS] Motion signals are stored as indicators; they do not automatically dispatch emergency calls or messages.
+[UPDATED] Safety Check-in expiry now creates a normal check-in reminder notification and reschedules the next reminder; it must not start the siren/emergency alert.
 [PASS] 112 uses ACTION_DIAL; user confirms the call.
 [PASS] Emergency SMS opens the SMS composer; user confirms sending.
 [PASS] Monitoring preference is saved after explicit user activation and resumed on a later app launch after permissions.
 
 Not verified in this environment:
 [NOT BUILT] APK compilation / signed APK / AAB.
-[NOT TESTED] Real Android handset, accelerometer thresholds, BLE beacon compatibility, vibration, notification delivery.
-[NOT TESTED] Background execution under Doze, battery saver, force-stop, reboot, OEM restrictions.
-[NOT BUILT] GPS, cloud backend, smartwatch integration, automatic emergency dispatch.
+[NOT TESTED] Real Android handset, sensor thresholds, false-positive rate, notification delivery, vibration and ringtone behavior.
+[NOT TESTED] Background execution under Doze, battery saver, force-stop, reboot and OEM restrictions.
+[NOT COMPLETE] Continuous GPS updates, cloud/contact location sharing, automatic SMS/calls and smartwatch integration.
+[NOT VERIFIED] Build workflow success and Play Store release.
 
-Release verdict: prototype / controlled testing only. Not certified, not error-free, and not ready to market as a dependable emergency protection device.
+Release verdict: prototype / controlled testing only. The motion heuristic is a possible fall-like event indicator, not advance danger/attack prediction. Not certified and not ready to market as dependable emergency protection.
