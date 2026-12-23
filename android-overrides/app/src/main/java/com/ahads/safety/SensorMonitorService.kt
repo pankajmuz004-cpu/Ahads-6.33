@@ -65,9 +65,7 @@ class SensorMonitorService : Service(), SensorEventListener {
   nm.notify(35,NotificationCompat.Builder(this,"ahads_checkin").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("AHADS • Safety Check-in").setContentText("चेक-इन समय पूरा हुआ। कृपया ऐप खोलकर अपनी स्थिति चुनें।") .setContentIntent(pi).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_DEFAULT).build())
  }
  private fun issueAlert(msg:String){val now=System.currentTimeMillis();if(now-lastAlert<20000L)return;lastAlert=now
-  val full=msg+"
-
-"+locationText();startAlert(full)
+  val full=msg+"\n\n"+locationText();startAlert(full)
   val i=Intent(this,AlertActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("message",full)
   val pi=PendingIntent.getActivity(this,34,i,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
   val nm=getSystemService(NOTIFICATION_SERVICE) as NotificationManager
@@ -75,8 +73,7 @@ class SensorMonitorService : Service(), SensorEventListener {
   try{startActivity(i)}catch(_:Exception){}
  }
  private fun startAlert(msg:String){if(alertActive)return;alertActive=true;val p=getSharedPreferences("ahads",MODE_PRIVATE);val old=p.getString("alert_history","")?:""
-  p.edit().putString("alert_history",System.currentTimeMillis().toString()+" | "+msg+"
-"+old).apply()
+  p.edit().putString("alert_history",System.currentTimeMillis().toString()+" | "+msg+"\n"+old).apply()
   try{vibrator?.cancel();if(Build.VERSION.SDK_INT>=26)vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0,700,300),0))else{@Suppress("DEPRECATION") vibrator?.vibrate(longArrayOf(0,700,300),0)}}catch(_:Exception){}
   try{val u=RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?:RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);if(u!=null){siren=RingtoneManager.getRingtone(applicationContext,u);if(Build.VERSION.SDK_INT>=28)siren?.isLooping=true;siren?.play()}}catch(_:Exception){}
  }
