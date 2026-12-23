@@ -82,11 +82,16 @@ class SensorMonitorService : Service(), SensorEventListener {
                     val deadline = if (resumeExisting && savedDeadline > 0L) savedDeadline else now + checkInMs
                     prefs.edit().putLong("checkin_deadline", deadline).apply()
                     val remaining = (deadline - now).coerceAtLeast(0L)
-                    if (remaining == 0L) handler.post { issueCheckInReminder() }
-                    else {
-                        if (remaining > 60_000L) handler.postDelayed({ issueOneMinuteWarning() }, remaining - 60_000L)
-                        handler.postDelayed({ issueCheckInReminder() }, remaining)
-                    }
+                    // Timer is a visual check-in countdown only.
+                    // Expiry records completion silently: no vibration, siren,
+                    // emergency screen, or contact notification.
+                    handler.postDelayed({
+                        prefs.edit()
+                            .putLong("last_checkin_expired", System.currentTimeMillis())
+                            .putLong("last_checkin_reminder_deadline", deadline)
+                            .putString("last_checkin_status", "Check-in timer completed; no emergency declared")
+                            .apply()
+                    }, remaining)
                 }
             }
         }
