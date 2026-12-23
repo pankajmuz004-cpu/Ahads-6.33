@@ -1,9 +1,15 @@
 AHADS 6.33 — QA STATUS
-Current status: ANDROID ALPHA / prototype. Build #103 CI succeeded; this is not a public-market release approval.
+Current status: ANDROID ALPHA / prototype. Latest CI run 51265315493 completed successfully on 23 December 2026. This is not public-market release approval.
 
-Verified in source / CI:
-[PASS] GitHub Actions run #103 completed successfully.
-[PASS] Debug APK and unsigned release APK/AAB artifacts were generated.
+Latest CI run:
+[PASS] GitHub Actions run completed successfully: https://github.com/pankajmuz004-cpu/Ahads-6.33/actions/runs/51265315493
+[PASS] Debug APK artifact generated: AHADS-6.33-debug-apk.
+[PASS] Unsigned release APK/AAB candidates generated: AHADS-6.33-release-candidates-unsigned.
+[PASS] Source snapshot artifact generated: AHADS-6.33-source-snapshot.
+[PASS] Project landing page index.html committed to main.
+[SKIPPED] Signed customer release upload; owner-managed signing secrets are not configured.
+
+Source-level / CI checks recorded in project:
 [PASS] Android package applicationId is aligned to Firebase registration: com.ahads.app (Kotlin namespace remains com.ahads.safety).
 [PASS] Google Services Gradle plugin and google-services.json are included in the build process.
 [PASS] User-started foreground monitoring service and accelerometer indicator exist in source.
@@ -15,7 +21,7 @@ Verified in source / CI:
 [PASS] Emergency message includes location timestamp/accuracy when available.
 [PASS] Boot/app-update restoration is attempted only when monitoring was previously enabled; Android/OEM may restrict it.
 
-Build #103 artifacts:
+Artifacts expire 90 days after creation (23 March 2027):
 - AHADS-6.33-debug-apk
 - AHADS-6.33-release-candidates-unsigned (APK and AAB)
 - AHADS-6.33-source-snapshot
@@ -26,6 +32,7 @@ Not implemented / not verified:
 [NOT TESTED] Real Android handset behavior: GPS fix quality/timeouts, denied permissions, Location OFF, airplane mode, weak signal, battery saver, locked screen, Doze, force-stop and reboot.
 [NOT TESTED] Accelerometer sensitivity/false-positive rate, sound/vibration and notification behavior on target devices.
 [NOT BUILT] Customer-signed production APK/AAB. Current release artifacts are unsigned because owner-controlled signing secrets are not configured.
+[NOT CONFIGURED] GitHub Pages publication; repository Settings still needs Pages source to be selected and saved.
 [NOT REVIEWED] Production privacy policy, terms, security threat model, data retention/deletion, accessibility, legal and Google Play policy compliance.
 [NOT RELEASED] Google Play internal/closed testing or public listing.
 
