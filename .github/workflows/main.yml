@@ -173,6 +173,7 @@ jobs:
           AHADS_KEYSTORE_PASSWORD: ${{ secrets.AHADS_KEYSTORE_PASSWORD }}
           AHADS_KEY_ALIAS: ${{ secrets.AHADS_KEY_ALIAS }}
           AHADS_KEY_PASSWORD: ${{ secrets.AHADS_KEY_PASSWORD }}
+          AHADS_KEYSTORE_TYPE: ${{ secrets.AHADS_KEYSTORE_TYPE }}
         run: |
           set -euo pipefail
           if [ -z "${AHADS_KEYSTORE_BASE64:-}" ] || [ -z "${AHADS_KEYSTORE_PASSWORD:-}" ]; then
@@ -181,7 +182,8 @@ jobs:
             exit 0
           fi
           umask 077
-          KEYSTORE="$RUNNER_TEMP/ahads-upload-key.p12"
+          KEYSTORE="$RUNNER_TEMP/ahads-upload-key.jks"
+          KEYSTORE_TYPE="${AHADS_KEYSTORE_TYPE:-JKS}"
           if ! printf '%s' "$AHADS_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"; then
             rm -f "$KEYSTORE"
             echo "::warning::Signing skipped: AHADS_KEYSTORE_BASE64 is not valid Base64. Re-enter the keystore file as a single-line Base64 secret; unsigned release candidates remain available."
@@ -195,7 +197,7 @@ jobs:
           echo "::add-mask::$AHADS_KEY_PASSWORD"
           # If the alias secret is absent, read the alias from the private keystore.
           if [ -z "${AHADS_KEY_ALIAS:-}" ]; then
-            AHADS_KEY_ALIAS="$(keytool -list -v -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$AHADS_KEYSTORE_PASSWORD" 2>/dev/null | awk -F': ' '/Alias name:/{print $2; exit}')"
+            AHADS_KEY_ALIAS="$(keytool -list -v -keystore "$KEYSTORE" -storetype "$KEYSTORE_TYPE" -storepass "$AHADS_KEYSTORE_PASSWORD" 2>/dev/null | awk -F': ' '/Alias name:/{print $2; exit}')"
           fi
           if [ -z "${AHADS_KEY_ALIAS:-}" ]; then
             echo "::error::Could not read a key alias from the configured keystore."
@@ -207,12 +209,12 @@ jobs:
           shopt -s nullglob
           for apk in "$GITHUB_WORKSPACE"/ahads-release-output/*.apk; do
             out="$GITHUB_WORKSPACE/ahads-signed-output/$(basename "${apk%.apk}")-signed.apk"
-            "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-type PKCS12 --ks-key-alias "$AHADS_KEY_ALIAS" --ks-pass "pass:$AHADS_KEYSTORE_PASSWORD" --key-pass "pass:$AHADS_KEY_PASSWORD" --out "$out" "$apk"
+            "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-type "$KEYSTORE_TYPE" --ks-key-alias "$AHADS_KEY_ALIAS" --ks-pass "pass:$AHADS_KEYSTORE_PASSWORD" --key-pass "pass:$AHADS_KEY_PASSWORD" --out "$out" "$apk"
             "$BUILD_TOOLS/apksigner" verify --verbose "$out"
           done
           for aab in "$GITHUB_WORKSPACE"/ahads-release-output/*.aab; do
             out="$GITHUB_WORKSPACE/ahads-signed-output/$(basename "${aab%.aab}")-signed.aab"
-            jarsigner -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$AHADS_KEYSTORE_PASSWORD" -keypass "$AHADS_KEY_PASSWORD" -signedjar "$out" "$aab" "$AHADS_KEY_ALIAS"
+            jarsigner -keystore "$KEYSTORE" -storetype "$KEYSTORE_TYPE" -storepass "$AHADS_KEYSTORE_PASSWORD" -keypass "$AHADS_KEY_PASSWORD" -signedjar "$out" "$aab" "$AHADS_KEY_ALIAS"
             jarsigner -verify -verbose "$out"
           done
           rm -f "$KEYSTORE"
