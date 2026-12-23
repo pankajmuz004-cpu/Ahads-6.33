@@ -22,6 +22,9 @@ class SensorMonitorService : Service(), SensorEventListener {
     // Conservative fall-like sequence indicator; this cannot predict an attack.
     private var freeFallAt = 0L
     private var lastFallAlert = 0L
+    private var lastGyroscopeMagnitude = 0f
+    private var lastGyroscopeAt = 0L
+    private var proximityNear = false
     private var motionCandidateCount = 0
     private var motionCandidateStart = 0L
     private var gravityX = 0f
@@ -42,14 +45,22 @@ class SensorMonitorService : Service(), SensorEventListener {
         sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
         vibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
         val accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val gyroscope = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+        val proximity = sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY)
         if (accelerometer != null) {
-            // Faster sampling plus gravity filtering detects ordinary phone movement,
-            // instead of comparing total acceleration with impossible absolute limits.
             sensorManager.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_GAME)
-            getSharedPreferences("ahads", MODE_PRIVATE).edit().putBoolean("accelerometer_available", true).apply()
-        } else {
-            getSharedPreferences("ahads", MODE_PRIVATE).edit().putBoolean("accelerometer_available", false).apply()
         }
+        if (gyroscope != null) {
+            sensorManager.registerListener(this, gyroscope, SensorManager.SENSOR_DELAY_GAME)
+        }
+        if (proximity != null) {
+            sensorManager.registerListener(this, proximity, SensorManager.SENSOR_DELAY_NORMAL)
+        }
+        getSharedPreferences("ahads", MODE_PRIVATE).edit()
+            .putBoolean("accelerometer_available", accelerometer != null)
+            .putBoolean("gyroscope_available", gyroscope != null)
+            .putBoolean("proximity_available", proximity != null)
+            .apply()
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -101,7 +112,28 @@ class SensorMonitorService : Service(), SensorEventListener {
         return START_STICKY
     }
     override fun onSensorChanged(event: SensorEvent) {
-        if (event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
+        val now = System.currentTimeMillis()
+        when (event.sensor.type) {
+            Sensor.TYPE_GYROSCOPE -> {
+                lastGyroscopeMagnitude = sqrt(
+                    event.values[0] * event.values[0] +
+                    event.values[1] * event.values[1] +
+                    event.values[2] * event.values[2]
+                )
+                lastGyroscopeAt = now
+                return
+            }
+            Sensor.TYPE_PROXIMITY -> {
+                proximityNear = event.values[0] < event.sensor.maximumRange
+                getSharedPreferences("ahads", MODE_PRIVATE).edit()
+                    .putBoolean("proximity_near", proximityNear)
+                    .putLong("last_proximity_signal", now)
+                    .apply()
+                return
+            }
+            Sensor.TYPE_ACCELEROMETER -> Unit
+            else -> return
+        }
 
         // Remove gravity first. The old code tested total acceleration (>25 or <2),
         // but a stationary phone normally reads about 9.8 m/s², so ordinary motion
@@ -122,7 +154,6 @@ class SensorMonitorService : Service(), SensorEventListener {
         val linearY = event.values[1] - gravityY
         val linearZ = event.values[2] - gravityZ
         val movement = sqrt(linearX * linearX + linearY * linearY + linearZ * linearZ)
-        val now = System.currentTimeMillis()
 
         // Possible fall-like pattern: brief low-g interval followed by a strong impact.
         // This is only an after-event heuristic and may false-trigger during sports or drops.
@@ -135,15 +166,27 @@ class SensorMonitorService : Service(), SensorEventListener {
         val fallLike = freeFallAt > 0L &&
             now - freeFallAt in 80L..2_500L &&
             rawMagnitude > 25f
-        if (fallLike && now - lastFallAlert >= 60_000L) {
+        // Multi-sensor corroboration: accelerometer fall/impact sequence plus
+        // a recent gyroscope rotation signal. Proximity is recorded as context only;
+        // it is not treated as evidence of danger and never suppresses SOS.
+        val recentRotation = lastGyroscopeAt > 0L &&
+            now - lastGyroscopeAt <= 1_200L &&
+            lastGyroscopeMagnitude >= 2.5f
+        if (fallLike && recentRotation && now - lastFallAlert >= 60_000L) {
             lastFallAlert = now
             freeFallAt = 0L
+            val pocketContext = if (proximityNear) "निकटता सेंसर ने फोन के पास वस्तु दर्ज की" else "निकटता सेंसर ने पास वस्तु दर्ज नहीं की"
+            val message = "संभावित गिरावट/झटके का संकेत: accelerometer और gyroscope दोनों से संकेत मिले। $pocketContext। क्या आप सुरक्षित हैं?"
             getSharedPreferences("ahads", MODE_PRIVATE).edit()
                 .putLong("last_motion_signal", now)
-                .putString("last_motion_label", "संभावित गिरावट-जैसा क्रम; पुष्टि आवश्यक")
+                .putString("last_motion_label", "दो सेंसर से संभावित गिरावट-जैसा संकेत; उपयोगकर्ता पुष्टि आवश्यक")
                 .putFloat("last_motion_magnitude", rawMagnitude)
+                .putLong("last_risk_assessment_time", now)
+                .putString("last_risk_assessment", "POSSIBLE FALL • पुष्टि आवश्यक")
+                .putString("last_risk_reasons", "Accelerometer low-g/impact sequence; recent gyroscope rotation; $pocketContext")
+                .putString("last_sensor_assessment", "POSSIBLE_FALL")
                 .apply()
-            issueAlert("AHADS ने गिरावट-जैसा झटका पहचाना है। क्या आप सुरक्षित हैं? यह गलत अलर्ट भी हो सकता है।")
+            showMotionAlert(message)
             return
         }
         if (freeFallAt > 0L && now - freeFallAt > 3_000L) freeFallAt = 0L
