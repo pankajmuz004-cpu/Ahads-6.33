@@ -2,13 +2,14 @@
 
 स्थिति: **ALPHA / Prototype — सार्वजनिक बाजार लॉन्च के लिए अभी तैयार नहीं**
 
-## वर्तमान CI स्थिति
-- GitHub Actions Build #103: **SUCCESS**.
-- Debug APK तथा unsigned Release APK/AAB artifacts बने हैं.
-- Android applicationId Firebase registration के अनुरूप `com.ahads.app` है; Kotlin namespace `com.ahads.safety` है.
-- Google Services Gradle plugin और Firebase configuration build में शामिल हैं.
-- **महत्वपूर्ण:** Firebase configuration जोड़ना Firebase backend बनाना नहीं है. अभी Authentication, Firestore/Realtime Database, Cloud Functions, FCM या cloud SOS relay लागू नहीं हैं.
-- Release APK/AAB अभी unsigned हैं. Owner-controlled private signing key के बिना customer-signed release नहीं बन सकती.
+## नवीनतम CI स्थिति — 23 दिसंबर 2026
+- GitHub Actions run **51265315493**: **SUCCESS**.
+- Debug APK artifact, unsigned Release APK/AAB candidates और source snapshot बने.
+- Signed customer release upload **SKIPPED** है क्योंकि owner-managed signing secrets उपलब्ध नहीं हैं.
+- Project landing page `index.html` को `main` branch में commit किया गया.
+- GitHub Pages अभी प्रकाशित नहीं: repository Settings में Pages source चुनकर Save करना बाकी है.
+- Application ID `com.ahads.app`; Kotlin namespace `com.ahads.safety`.
+- Firebase configuration/plugin build में शामिल है; **यह Firebase backend नहीं है**. Authentication, database, Cloud Functions, FCM या cloud SOS relay लागू नहीं हैं.
 
 ## अभी उपलब्ध / source-level reviewed
 - User-started foreground monitoring service.
@@ -31,7 +32,7 @@
 - Locked-screen/background/Doze/battery-saver/force-stop/reboot reliability tests.
 - Production privacy policy, terms, security review, accessibility review, legal and Play policy review.
 
-## Launch acceptance tests
+## आवश्यक release gates
 1. Owner-controlled signing key से signed release artifact install.
 2. Permission granted/denied/revoked paths सुरक्षित और स्पष्ट.
 3. Minimum 5-minute check-in, safe reset और deadline recovery verified.
