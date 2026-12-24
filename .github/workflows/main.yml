@@ -183,7 +183,7 @@ jobs:
           fi
           umask 077
           KEYSTORE="$RUNNER_TEMP/ahads-upload-key.jks"
-          KEYSTORE_TYPE="${AHADS_KEYSTORE_TYPE:-JKS}"
+          KEYSTORE_TYPE="${AHADS_KEYSTORE_TYPE:-PKCS12}"
           if ! printf '%s' "$AHADS_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"; then
             rm -f "$KEYSTORE"
             echo "::warning::Signing skipped: AHADS_KEYSTORE_BASE64 is not valid Base64. Re-enter the keystore file as a single-line Base64 secret; unsigned release candidates remain available."
