@@ -172,7 +172,10 @@ class SensorMonitorService : Service(), SensorEventListener {
         val recentRotation = lastGyroscopeAt > 0L &&
             now - lastGyroscopeAt <= 1_200L &&
             lastGyroscopeMagnitude >= 2.5f
-        if (fallLike && recentRotation && now - lastFallAlert >= 60_000L) {
+        val gyroscopeUnavailable = !getSharedPreferences("ahads", MODE_PRIVATE)
+            .getBoolean("gyroscope_available", false)
+        // If this phone has no gyroscope, allow the accelerometer fall sequence alone.
+        if (fallLike && (recentRotation || gyroscopeUnavailable) && now - lastFallAlert >= 60_000L) {
             lastFallAlert = now
             freeFallAt = 0L
             val pocketContext = if (proximityNear) "निकटता सेंसर ने फोन के पास वस्तु दर्ज की" else "निकटता सेंसर ने पास वस्तु दर्ज नहीं की"
@@ -216,9 +219,14 @@ class SensorMonitorService : Service(), SensorEventListener {
                 .putFloat("last_motion_magnitude", movement)
                 .apply()
 
-            // Record motion silently. Ordinary movement is not an emergency
-            // and must never vibrate, notify, or contact emergency numbers.
-            // The UI may display this diagnostic record when the user opens AHADS.
+            // Give a short haptic + visible movement notice after confirmed movement.
+            // This is a movement notification only: no siren, no emergency screen,
+            // and no automatic SMS/contact dispatch. Cooldown avoids buzzing continuously
+            // while the user is walking or carrying the phone.
+            if (now - lastMotionAlert >= 15_000L) {
+                lastMotionAlert = now
+                showMotionAlert(label)
+            }
         }
     }
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
