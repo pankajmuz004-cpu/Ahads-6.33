@@ -183,59 +183,44 @@ jobs:
           run-id: 51304965288
           path: ${{ runner.temp }}/ahads-key-backup
 
-      - name: Sign release outputs using private GitHub secrets
+      - name: Sign release outputs using the previous successful AHADS key
         id: signing_key
         shell: bash
-        env:
-          AHADS_KEYSTORE_BASE64: ${{ secrets.AHADS_KEYSTORE_BASE64 }}
-          AHADS_KEYSTORE_PASSWORD: ${{ secrets.AHADS_KEYSTORE_PASSWORD }}
-          AHADS_KEY_ALIAS: ${{ secrets.AHADS_KEY_ALIAS }}
-          AHADS_KEY_PASSWORD: ${{ secrets.AHADS_KEY_PASSWORD }}
-          AHADS_KEYSTORE_TYPE: ${{ secrets.AHADS_KEYSTORE_TYPE }}
         run: |
           set -euo pipefail
-          if [ -z "${AHADS_KEYSTORE_BASE64:-}" ] || [ -z "${AHADS_KEYSTORE_PASSWORD:-}" ]; then
-            echo "::warning::Signing skipped: keystore and password secrets are not configured. Unsigned release candidates remain available."
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           umask 077
-          KEYSTORE="$RUNNER_TEMP/ahads-upload-key.jks"
-          KEYSTORE_TYPE="${AHADS_KEYSTORE_TYPE:-PKCS12}"
-          if ! printf '%s' "$AHADS_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"; then
-            rm -f "$KEYSTORE"
-            echo "::warning::Signing skipped: AHADS_KEYSTORE_BASE64 is not valid Base64. Re-enter the keystore file as a single-line Base64 secret; unsigned release candidates remain available."
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "::add-mask::$AHADS_KEYSTORE_PASSWORD"
-          # Existing PKCS12 keystores commonly use the store password for the key.
-          # If the separate key-password secret is absent, safely try that password.
-          AHADS_KEY_PASSWORD="${AHADS_KEY_PASSWORD:-$AHADS_KEYSTORE_PASSWORD}"
-          echo "::add-mask::$AHADS_KEY_PASSWORD"
-          # If the alias secret is absent, read the alias from the private keystore.
-          if [ -z "${AHADS_KEY_ALIAS:-}" ]; then
-            AHADS_KEY_ALIAS="$(keytool -list -v -keystore "$KEYSTORE" -storetype "$KEYSTORE_TYPE" -storepass "$AHADS_KEYSTORE_PASSWORD" 2>/dev/null | awk -F': ' '/Alias name:/{print $2; exit}')"
-          fi
-          if [ -z "${AHADS_KEY_ALIAS:-}" ]; then
-            echo "::error::Could not read a key alias from the configured keystore."
+          BACKUP_DIR="$RUNNER_TEMP/ahads-key-backup"
+          KEYSTORE="$(find "$BACKUP_DIR" -type f -name 'ahads-upload-key.p12' -print -quit)"
+          CREDS="$(find "$BACKUP_DIR" -type f -name 'KEEP-PRIVATE-signing-credentials.txt' -print -quit)"
+          if [ -z "$KEYSTORE" ] || [ -z "$CREDS" ]; then
+            echo "::error::Previous successful AHADS signing key backup is missing."
             exit 1
           fi
+          STORE_PASS="$(sed -n '1s/^AHADS_KEYSTORE_PASSWORD=//p' "$CREDS")"
+          KEY_ALIAS="$(sed -n '2s/^AHADS_KEY_ALIAS=//p' "$CREDS")"
+          KEY_PASS="$(sed -n '3s/^AHADS_KEY_PASSWORD=//p' "$CREDS")"
+          if [ -z "$STORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::Previous AHADS signing credentials are incomplete."
+            exit 1
+          fi
+          echo "::add-mask::$STORE_PASS"
+          echo "::add-mask::$KEY_PASS"
+          echo "::add-mask::$KEY_ALIAS"
+          keytool -list -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$STORE_PASS" >/dev/null
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           test -x "$BUILD_TOOLS/apksigner"
           mkdir -p "$GITHUB_WORKSPACE/ahads-signed-output"
           shopt -s nullglob
           for apk in "$GITHUB_WORKSPACE"/ahads-release-output/*.apk; do
             out="$GITHUB_WORKSPACE/ahads-signed-output/$(basename "${apk%.apk}")-signed.apk"
-            "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-type "$KEYSTORE_TYPE" --ks-key-alias "$AHADS_KEY_ALIAS" --ks-pass "pass:$AHADS_KEYSTORE_PASSWORD" --key-pass "pass:$AHADS_KEY_PASSWORD" --out "$out" "$apk"
+            "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-type PKCS12 --ks-key-alias "$KEY_ALIAS" --ks-pass "pass:$STORE_PASS" --key-pass "pass:$KEY_PASS" --out "$out" "$apk"
             "$BUILD_TOOLS/apksigner" verify --verbose "$out"
           done
           for aab in "$GITHUB_WORKSPACE"/ahads-release-output/*.aab; do
             out="$GITHUB_WORKSPACE/ahads-signed-output/$(basename "${aab%.aab}")-signed.aab"
-            jarsigner -keystore "$KEYSTORE" -storetype "$KEYSTORE_TYPE" -storepass "$AHADS_KEYSTORE_PASSWORD" -keypass "$AHADS_KEY_PASSWORD" -signedjar "$out" "$aab" "$AHADS_KEY_ALIAS"
+            jarsigner -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$STORE_PASS" -keypass "$KEY_PASS" -signedjar "$out" "$aab" "$KEY_ALIAS"
             jarsigner -verify -verbose "$out"
           done
-          rm -f "$KEYSTORE"
           test -n "$(find "$GITHUB_WORKSPACE/ahads-signed-output" -type f -print -quit)"
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
@@ -245,6 +230,15 @@ jobs:
         with:
           name: AHADS-6.33-signed-customer-release
           path: ahads-signed-output/*
+          if-no-files-found: error
+
+      - name: Refresh private signing key backup
+        if: steps.signing_key.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AHADS-6.33-PRIVATE-SIGNING-KEY-BACKUP
+          path: ${{ runner.temp }}/ahads-key-backup/*
+          retention-days: 90
           if-no-files-found: error
 
       - name: Package Android source snapshot
