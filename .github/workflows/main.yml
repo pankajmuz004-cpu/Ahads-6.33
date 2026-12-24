@@ -131,6 +131,11 @@ jobs:
           if [ -d "$GITHUB_WORKSPACE/android-overrides/app" ]; then
             cp -R "$GITHUB_WORKSPACE/android-overrides/app/." "$PROJECT_DIR/app/"
           fi
+          SENSOR_SERVICE="$PROJECT_DIR/app/src/main/java/com/ahads/safety/SensorMonitorService.kt"
+          if [ ! -f "$SENSOR_SERVICE" ] || ! grep -qF "TYPE_GYROSCOPE" "$SENSOR_SERVICE" || ! grep -qF "TYPE_PROXIMITY" "$SENSOR_SERVICE" || ! grep -qF "Possible fall-like pattern" "$SENSOR_SERVICE"; then
+            echo "::error::Latest multi-sensor source is missing; refusing to build an outdated app."
+            exit 1
+          fi
           MAIN_ACTIVITY="$(find "$PROJECT_DIR/app/src/main" -type f \( -name MainActivity.kt -o -name MainActivity.java \) -print -quit)"
           if [ -z "$MAIN_ACTIVITY" ] || ! grep -qF "SAFETY CHECK-IN TIMER" "$MAIN_ACTIVITY"; then
             echo "::error::Countdown-enabled MainActivity not verified."
