@@ -91,6 +91,10 @@ class MainActivity : Activity() {
         timerCard.addView(countdown)
         timerCard.addView(label("कम से कम 5 मिनट • समय पूरा होने पर केवल Reminder; SOS से Emergency Alert", 12f, Color.rgb(20, 75, 45), true, Gravity.CENTER))
         root.addView(timerCard)
+        space(root, 10)
+        root.addView(actionButton("▶  AUTO SENSOR START करें", intArrayOf(Color.rgb(20, 160, 95), Color.rgb(5, 105, 65)), Color.WHITE) {
+            saveAndStart()
+        }, LinearLayout.LayoutParams(-1, dp(54)))
         space(root, 12)
 
         motionStatus = label("अंतिम हलचल संकेत: अभी कोई संकेत दर्ज नहीं", 12f, Color.WHITE, false, Gravity.CENTER)
@@ -586,8 +590,13 @@ class MainActivity : Activity() {
         motionStatus.text = if (motionTime > 0L) "अंतिम दर्ज हलचल: $motionLabel (${java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date(motionTime))})" else "अंतिम हलचल संकेत: अभी कोई संकेत दर्ज नहीं"
         if (!p.getBoolean("auto_monitor_enabled", false)) { countdown.text = "--:--"; status.text = "स्थिति: बंद"; return }
         if (p.getBoolean("continuous_protection", false)) {
-            countdown.text = "∞"
-            status.text = "स्थिति: CONTINUOUS PROTECTION सक्रिय • कोई 5-मिनट अलर्ट नहीं"
+            val startedAt = p.getLong("monitoring_started_at", 0L)
+            val elapsed = if (startedAt > 0L) ((System.currentTimeMillis() - startedAt).coerceAtLeast(0L) / 1000L) else 0L
+            val hours = elapsed / 3600L
+            val minutes = (elapsed % 3600L) / 60L
+            val seconds = elapsed % 60L
+            countdown.text = String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+            status.text = "स्थिति: CONTINUOUS AUTO SENSOR सक्रिय"
             countdown.setTextColor(0xFF16803C.toInt())
             return
         }
@@ -601,8 +610,11 @@ class MainActivity : Activity() {
     private fun startContinuousProtection() {
         val p = getSharedPreferences("ahads", MODE_PRIVATE)
         if (!saveEmergencyContacts(showMessage = false)) return
+        val wasEnabled = p.getBoolean("auto_monitor_enabled", false)
+        val startedAt = p.getLong("monitoring_started_at", 0L)
         p.edit().putBoolean("auto_monitor_enabled", true)
             .putBoolean("continuous_protection", true)
+            .putLong("monitoring_started_at", if (wasEnabled && startedAt > 0L) startedAt else System.currentTimeMillis())
             .putLong("checkin_deadline", 0L).apply()
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 22)
@@ -622,6 +634,7 @@ class MainActivity : Activity() {
             .putBoolean("auto_monitor_enabled", false)
             .putBoolean("continuous_protection", false)
             .putLong("checkin_deadline", 0L)
+            .remove("monitoring_started_at")
             .apply()
         try {
             stopService(Intent(this, SensorMonitorService::class.java))
@@ -639,7 +652,12 @@ class MainActivity : Activity() {
         if (!saveEmergencyContacts(showMessage = false)) return
         val m = mins.text.toString().toIntOrNull() ?: 5
         if (m < 5) { toast("न्यूनतम समय 5 मिनट है"); return }
-        p.edit().putInt("checkin_minutes", m).putBoolean("auto_monitor_enabled", true).putBoolean("continuous_protection", false).apply()
+        val wasEnabled = p.getBoolean("auto_monitor_enabled", false)
+        val startedAt = p.getLong("monitoring_started_at", 0L)
+        p.edit().putInt("checkin_minutes", m).putBoolean("auto_monitor_enabled", true)
+            .putBoolean("continuous_protection", false)
+            .putLong("monitoring_started_at", if (wasEnabled && startedAt > 0L) startedAt else System.currentTimeMillis())
+            .apply()
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 22); return }
         try { val i = Intent(this, SensorMonitorService::class.java).putExtra("minutes", m); if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i); status.text = "स्थिति: AUTO SENSOR सक्रिय"; toast("मॉनिटरिंग शुरू हुई; समय पूरा होने पर केवल Reminder आएगा। Emergency के लिए SOS दबाएँ।") }
         catch (e: Exception) { toast("शुरू नहीं हो सका: ${e.message}") }
