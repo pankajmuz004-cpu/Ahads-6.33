@@ -13,6 +13,7 @@ class SensorMonitorService : Service(), SensorEventListener {
     companion object {
         const val ACTION_START_ALERT = "com.ahads.safety.START_ALERT"
         const val ACTION_STOP_ALERT = "com.ahads.safety.STOP_ALERT"
+        const val ACTION_ACK_MOTION = "com.ahads.safety.ACK_MOTION"
         private const val MOTION_THRESHOLD = 1.0f // m/s² after gravity removal; balanced sensitivity for ordinary phone movement
     }
     private lateinit var sensorManager: SensorManager
@@ -65,6 +66,7 @@ class SensorMonitorService : Service(), SensorEventListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP_ALERT -> stopAlert()
+            ACTION_ACK_MOTION -> stopMotionAlert()
             ACTION_START_ALERT -> startAlert(intent.getStringExtra("message") ?: "AHADS सुरक्षा अलर्ट। क्या आप सुरक्षित हैं?")
             else -> {
                 val saved = getSharedPreferences("ahads", MODE_PRIVATE)
@@ -189,7 +191,7 @@ class SensorMonitorService : Service(), SensorEventListener {
                 .putString("last_risk_reasons", "Accelerometer low-g/impact sequence; recent gyroscope rotation; $pocketContext")
                 .putString("last_sensor_assessment", "POSSIBLE_FALL")
                 .apply()
-            showMotionAlert(message)
+            showMotionAlert(message, true)
             return
         }
         if (freeFallAt > 0L && now - freeFallAt > 3_000L) freeFallAt = 0L
@@ -225,40 +227,50 @@ class SensorMonitorService : Service(), SensorEventListener {
             // while the user is walking or carrying the phone.
             if (now - lastMotionAlert >= 15_000L) {
                 lastMotionAlert = now
-                showMotionAlert(label)
+                showMotionAlert(label, false)
             }
         }
     }
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
-    private fun showMotionAlert(label: String) {
-        val intent = Intent(this, MainActivity::class.java)
+    private fun showMotionAlert(label: String, repeatUntilSeen: Boolean) {
+        val openIntent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val pending = PendingIntent.getActivity(
-            this, 36, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = NotificationCompat.Builder(this, "ahads_motion")
+        val openPending = PendingIntent.getActivity(this, 36, openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val ackIntent = Intent(this, SensorMonitorService::class.java).setAction(ACTION_ACK_MOTION)
+        val ackPending = PendingIntent.getService(this, 38, ackIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val builder = NotificationCompat.Builder(this, "ahads_motion")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("AHADS 6.33 • हलचल की सूचना")
-            .setContentText("$label। यदि आप सुरक्षित हैं, Check-in जारी रखें।")
-            .setStyle(NotificationCompat.BigTextStyle().bigText(
-                "$label। यह केवल हलचल की सूचना है, खतरे का प्रमाण नहीं। Emergency Contacts को कोई संदेश नहीं भेजा गया।"
-            ))
-            .setContentIntent(pending)
-            .setAutoCancel(true)
+            .setContentTitle(if (repeatUntilSeen) "AHADS 6.33 • संभावित गिरावट अलर्ट" else "AHADS 6.33 • हलचल की सूचना")
+            .setContentText("$label। अलर्ट स्वीकार करने के लिए ‘देख लिया’ दबाएँ।")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$label। यह सेंसर संकेत है, खतरे का निश्चित प्रमाण नहीं।"))
+            .setContentIntent(openPending).setAutoCancel(!repeatUntilSeen)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .build()
-        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(36, notification)
-        try {
-            if (Build.VERSION.SDK_INT >= 26) {
-                vibrator?.vibrate(VibrationEffect.createOneShot(450, VibrationEffect.DEFAULT_AMPLITUDE))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator?.vibrate(450)
-            }
-        } catch (_: Exception) { }
+        if (repeatUntilSeen) {
+            builder.setOngoing(true).addAction(android.R.drawable.ic_menu_view, "देख लिया / कंपन बंद करें", ackPending)
+            try {
+                vibrator?.cancel()
+                if (Build.VERSION.SDK_INT >= 26) vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 300), 0))
+                else { @Suppress("DEPRECATION") vibrator?.vibrate(longArrayOf(0, 700, 300), 0) }
+            } catch (_: Exception) { }
+        } else {
+            try {
+                if (Build.VERSION.SDK_INT >= 26) vibrator?.vibrate(VibrationEffect.createOneShot(450, VibrationEffect.DEFAULT_AMPLITUDE))
+                else { @Suppress("DEPRECATION") vibrator?.vibrate(450) }
+            } catch (_: Exception) { }
+        }
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(36, builder.build())
     }
 
+    private fun stopMotionAlert() {
+        try { vibrator?.cancel() } catch (_: Exception) { }
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(36)
+        getSharedPreferences("ahads", MODE_PRIVATE).edit()
+            .putLong("motion_alert_acknowledged_at", System.currentTimeMillis())
+            .putString("last_motion_alert_status", "User acknowledged motion alert").apply()
+    }
     private fun issueOneMinuteWarning() {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(35, NotificationCompat.Builder(this, "ahads_alerts")
