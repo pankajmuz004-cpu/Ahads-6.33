@@ -70,19 +70,24 @@ class SensorMonitorService : Service(), SensorEventListener {
             ACTION_START_ALERT -> startAlert(intent.getStringExtra("message") ?: "AHADS सुरक्षा अलर्ट। क्या आप सुरक्षित हैं?")
             else -> {
                 val saved = getSharedPreferences("ahads", MODE_PRIVATE)
-                if (saved.getBoolean("alert_active", false)) {
-                    startAlert(saved.getString("alert_message", "AHADS आपातकालीन अलर्ट।") ?: "AHADS आपातकालीन अलर्ट।")
-                }
                 val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
-                // Android may restart a START_STICKY service with a null intent.
-                // Resume only if the user had explicitly enabled monitoring.
-                if (intent == null && !prefs.getBoolean("auto_monitor_enabled", false)) {
+                // Clear stale timer callbacks before restoring an emergency. Clearing
+                // callbacks after startAlert() would cancel its vibration watchdog.
+                handler.removeCallbacksAndMessages(null)
+                val emergencyWasActive = saved.getBoolean("alert_active", false)
+                // A persisted emergency must resume even if monitoring was switched off.
+                // Otherwise a null-intent service restart could immediately stop the alert.
+                if (intent == null &&
+                    !prefs.getBoolean("auto_monitor_enabled", false) &&
+                    !emergencyWasActive) {
                     stopSelfResult(startId)
                     return START_NOT_STICKY
                 }
                 val continuous = intent?.getBooleanExtra("continuous_protection", false)
                     ?: prefs.getBoolean("continuous_protection", false)
-                handler.removeCallbacksAndMessages(null)
+                if (emergencyWasActive) {
+                    startAlert(saved.getString("alert_message", "AHADS आपातकालीन अलर्ट।") ?: "AHADS आपातकालीन अलर्ट।")
+                }
                 if (continuous) {
                     // Continuous protection has no countdown and no timer-expiry alert.
                     prefs.edit().putBoolean("continuous_protection", true)
