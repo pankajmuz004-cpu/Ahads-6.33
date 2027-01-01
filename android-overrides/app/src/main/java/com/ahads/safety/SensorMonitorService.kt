@@ -70,19 +70,24 @@ class SensorMonitorService : Service(), SensorEventListener {
             ACTION_START_ALERT -> startAlert(intent.getStringExtra("message") ?: "AHADS सुरक्षा अलर्ट। क्या आप सुरक्षित हैं?")
             else -> {
                 val saved = getSharedPreferences("ahads", MODE_PRIVATE)
-                if (saved.getBoolean("alert_active", false)) {
-                    startAlert(saved.getString("alert_message", "AHADS आपातकालीन अलर्ट।") ?: "AHADS आपातकालीन अलर्ट।")
-                }
                 val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
-                // Android may restart a START_STICKY service with a null intent.
-                // Resume only if the user had explicitly enabled monitoring.
-                if (intent == null && !prefs.getBoolean("auto_monitor_enabled", false)) {
+                // Clear stale timer callbacks before restoring an emergency. Clearing
+                // callbacks after startAlert() would cancel its vibration watchdog.
+                handler.removeCallbacksAndMessages(null)
+                val emergencyWasActive = saved.getBoolean("alert_active", false)
+                // A persisted emergency must resume even if monitoring was switched off.
+                // Otherwise a null-intent service restart could immediately stop the alert.
+                if (intent == null &&
+                    !prefs.getBoolean("auto_monitor_enabled", false) &&
+                    !emergencyWasActive) {
                     stopSelfResult(startId)
                     return START_NOT_STICKY
                 }
                 val continuous = intent?.getBooleanExtra("continuous_protection", false)
                     ?: prefs.getBoolean("continuous_protection", false)
-                handler.removeCallbacksAndMessages(null)
+                if (emergencyWasActive) {
+                    startAlert(saved.getString("alert_message", "AHADS आपातकालीन अलर्ट।") ?: "AHADS आपातकालीन अलर्ट।")
+                }
                 if (continuous) {
                     // Continuous protection has no countdown and no timer-expiry alert.
                     prefs.edit().putBoolean("continuous_protection", true)
@@ -321,21 +326,42 @@ class SensorMonitorService : Service(), SensorEventListener {
         nm.notify(34, NotificationCompat.Builder(this, "ahads_alerts").setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle("AHADS 6.33 • सुरक्षा अलर्ट").setContentText(message).setContentIntent(pi).setOngoing(true).setPriority(NotificationCompat.PRIORITY_MAX).build())
         try { startActivity(i) } catch (_: Exception) { }
     }
+    private val vibrationWatchdog = object : Runnable {
+        override fun run() {
+            if (!alertActive) return
+            startEmergencyVibration()
+            handler.postDelayed(this, 6_000L)
+        }
+    }
+
+    private fun startEmergencyVibration() {
+        try {
+            val pattern = longArrayOf(0, 700, 300)
+            vibrator?.cancel()
+            if (Build.VERSION.SDK_INT >= 26) {
+                vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator?.vibrate(pattern, 0)
+            }
+        } catch (_: Exception) { }
+    }
+
     private fun startAlert(message: String) {
-        if (alertActive) return
+        if (alertActive) {
+            startEmergencyVibration()
+            handler.removeCallbacks(vibrationWatchdog)
+            handler.postDelayed(vibrationWatchdog, 6_000L)
+            return
+        }
         alertActive = true
         val prefs = getSharedPreferences("ahads", MODE_PRIVATE)
         val old = prefs.getString("alert_history", "") ?: ""
         prefs.edit().putBoolean("alert_active", true).putString("alert_message", message)
             .putString("alert_history", ("${System.currentTimeMillis()} | $message\\n" + old).take(8000)).apply()
-        try {
-            vibrator?.cancel()
-            if (Build.VERSION.SDK_INT >= 26) vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 300), 0))
-            else {
-                @Suppress("DEPRECATION")
-                vibrator?.vibrate(longArrayOf(0, 700, 300), 0)
-            }
-        } catch (_: Exception) { }
+        startEmergencyVibration()
+        handler.removeCallbacks(vibrationWatchdog)
+        handler.postDelayed(vibrationWatchdog, 6_000L)
         try {
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
             if (uri != null) {
@@ -347,6 +373,7 @@ class SensorMonitorService : Service(), SensorEventListener {
     }
     private fun stopAlert() {
         alertActive = false
+        handler.removeCallbacks(vibrationWatchdog)
         getSharedPreferences("ahads", MODE_PRIVATE).edit()
             .putBoolean("alert_active", false).remove("alert_message")
             .putString("last_checkin_status", "User acknowledged alert").apply()
@@ -382,8 +409,12 @@ class SensorMonitorService : Service(), SensorEventListener {
         }
     }
     override fun onDestroy() {
-        stopAlert()
+        // Do not clear the persisted emergency state here. Android may recreate a
+        // killed foreground service; onStartCommand() must be able to resume the
+        // vibration and siren while the alert is still awaiting user acknowledgement.
         handler.removeCallbacksAndMessages(null)
+        try { siren?.stop() } catch (_: Exception) { }
+        siren = null
         sensorManager.unregisterListener(this)
         super.onDestroy()
     }
